@@ -24,7 +24,7 @@ Get the latest version from [Releases](https://github.com/juanri7/Sparknotes/rel
 The builds aren't code-signed yet, so your system warns you the first time:
 
 - **Windows:** SmartScreen shows "Windows protected your PC". Click **More info**, then **Run anyway**.
-- **macOS:** right-click the app, choose **Open**, then confirm.
+- **macOS:** drag Spark to Applications and open it. When macOS says it can't verify the developer, click **Done**, then go to **System Settings → Privacy & Security** and click **Open Anyway**. If macOS instead says Spark "is damaged", run `xattr -dr com.apple.quarantine /Applications/Spark.app` in Terminal and open it again.
 
 Spark lives in the system tray on Windows and in the menu bar on a Mac.
 

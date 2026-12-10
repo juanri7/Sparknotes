@@ -4,7 +4,7 @@
  * fails when a token is missing from, or differs in, the CSS or the TS.
  */
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -85,6 +85,9 @@ function parseFrontmatter(md: string): Tree {
 }
 
 const tree = (t: Tree, key: string): Tree => {
+  // No DESIGN.md (the public repo): the suites that read it are skipped, but
+  // vitest still collects them.
+  if (!hasDesign) return {};
   const v = t[key];
   if (typeof v !== "object") throw new Error(`DESIGN.md: ${key} is not a map`);
   return v;
@@ -126,22 +129,22 @@ function parseCss(css: string): Block[] {
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
-// neutron/ui/tokens/src -> repo root
-const design = parseFrontmatter(
-  readFileSync(
-    join(
-      here,
-      "..",
-      "..",
-      "..",
-      "..",
-      "docs",
-      "ux-neutron-migration",
-      "DESIGN.md",
-    ),
-    "utf8",
-  ),
+// neutron/ui/tokens/src -> repo root. DESIGN.md is a lab doc: the public
+// repo has no docs/, so the drift guard runs in the lab only.
+const designPath = join(
+  here,
+  "..",
+  "..",
+  "..",
+  "..",
+  "docs",
+  "ux-neutron-migration",
+  "DESIGN.md",
 );
+const hasDesign = existsSync(designPath);
+const design = hasDesign
+  ? parseFrontmatter(readFileSync(designPath, "utf8"))
+  : {};
 const blocks = parseCss(readFileSync(join(here, "gallery.css"), "utf8"));
 
 const block = (selector: string): Decls => {
@@ -163,7 +166,7 @@ const colors = tree(design, "colors") as Record<string, string>;
 const typography = tree(design, "typography");
 const textSize = tree(design, "text-size");
 
-describe("Gallery tokens: colors", () => {
+describe.skipIf(!hasDesign)("Gallery tokens: colors", () => {
   const twins = Object.keys(colors).filter(
     (k) => k.endsWith("-dark") && k.slice(0, -5) in colors,
   );
@@ -193,7 +196,7 @@ describe("Gallery tokens: colors", () => {
   });
 });
 
-describe("Gallery tokens: type", () => {
+describe.skipIf(!hasDesign)("Gallery tokens: type", () => {
   const roles = Object.keys(typography);
   const ramp = tree(textSize, "ramp");
 
@@ -265,7 +268,7 @@ describe("Gallery tokens: type", () => {
   });
 });
 
-describe("Gallery tokens: layout, shape, density", () => {
+describe.skipIf(!hasDesign)("Gallery tokens: layout, shape, density", () => {
   it("defines the spacing scale and named dimensions", () => {
     for (const [key, value] of Object.entries(tree(design, "spacing"))) {
       const name = /^\d+$/.test(key) ? `--space-${key}` : `--layout-${key}`;
@@ -297,7 +300,7 @@ describe("Gallery tokens: layout, shape, density", () => {
   });
 });
 
-describe("Gallery tokens: motion and Mur", () => {
+describe.skipIf(!hasDesign)("Gallery tokens: motion and Mur", () => {
   const motion = tree(design, "motion");
 
   it("matches the spring tokens in CSS and TS", () => {
