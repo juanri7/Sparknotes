@@ -1,0 +1,29 @@
+{
+  "dependencies": {
+    "@neutron/contracts": "workspace:*",
+    "@neutron/ui-capture": "workspace:*",
+    "@neutron/ui-main": "workspace:*",
+    "@neutron/ui-motion": "workspace:*",
+    "@neutron/ui-tokens": "workspace:*",
+    "@tauri-apps/api": "2.11.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "description": "Neutron UI shell — Vite app with capture.html and main.html entry points",
+  "devDependencies": {
+    "@testing-library/react": "^16.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "jsdom": "^25.0.0",
+    "vite": "^6.0.0"
+  },
+  "name": "@neutron/ui",
+  "private": true,
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite",
+    "preview": "vite preview"
+  },
+  "version": "0.1.0"
+}

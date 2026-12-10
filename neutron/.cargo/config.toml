@@ -1,0 +1,6 @@
+# Cargo aliases for the Neutron workspace (Task 5, AD-4).
+[alias]
+# Regenerate the typed IPC contracts from the JSON Schema document:
+#   cargo xtask gen-contracts          # rewrite host/tauri/src-tauri/src/contracts_gen.rs
+#   cargo xtask gen-contracts --check  # CI drift check: fail if output differs
+xtask = "run --package xtask --"

@@ -1,0 +1,26 @@
+{
+  "dependencies": {
+    "@neutron/contracts": "workspace:*",
+    "@neutron/ui-companion": "workspace:*",
+    "@neutron/ui-tokens": "workspace:*"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.3",
+    "jsdom": "^25.0.1"
+  },
+  "description": "Neutron capture window UI \u2014 tiny bundle, no router (S1 view)",
+  "exports": {
+    ".": "./src/index.tsx"
+  },
+  "main": "./src/index.tsx",
+  "name": "@neutron/ui-capture",
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "types": "./src/index.tsx",
+  "version": "0.1.0"
+}

@@ -1,0 +1,1689 @@
+/*
+ * The rebuilt main-window shell (DESIGN.md: Layout & Spacing, Components).
+ * Tokens only, from @neutron/ui-tokens/gallery.css: no colour or size is
+ * written down here that a token already names. Square corners, flat depth
+ * (tone, rules and inversion, never shadow or blur), and red only on Mur, the
+ * save period and the focus marker.
+ *
+ * Grid, at the 1280 x 800 design size: a 64px rail, a 56px header, a 416px
+ * list and the reader, under a 32px key-hint footer. Rows hug their content,
+ * so density and text step change heights through the tokens alone.
+ */
+
+.shell,
+.shell *,
+.shell *::before,
+.shell *::after {
+  box-sizing: border-box;
+}
+
+.shell {
+  display: grid;
+  grid-template-columns: var(--layout-rail-w) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) var(--layout-footer-h);
+  height: 100vh;
+  background: var(--surface-1);
+  color: var(--ink);
+  font: var(--type-body);
+}
+
+/* :where() keeps this reset below every component rule. */
+:where(.shell button) {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* The focus marker: a 2px ring at 2px offset on controls; rows, fields and
+   the list carry their own marker (bar, caret, underline). */
+.shell :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.shell-list-scroll:focus-visible,
+.shell-title-input:focus-visible,
+.shell-body-input:focus-visible,
+.shell-search input:focus-visible {
+  outline: none;
+}
+
+/* ---- keycap, link ------------------------------------------------------ */
+
+.shell-keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  background: var(--ink);
+  color: var(--surface-1);
+  font: var(--type-keycap);
+  border-radius: var(--radius-s);
+}
+
+.shell-link {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  font: var(--type-button);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+}
+
+/* ---- icon rail ----------------------------------------------------------- */
+
+.shell-rail {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: var(--space-2);
+  background: var(--surface-0);
+  color: var(--ink-dim);
+  min-height: 0;
+}
+
+.shell-companion {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: var(--layout-header-h);
+}
+
+.shell-rail-item {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  width: var(--layout-rail-item);
+  height: var(--layout-rail-item);
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--ink-dim);
+  font: var(--type-hint);
+}
+
+/* Active: an inverted tile (white on the bezel, in both themes). */
+.shell-rail-item[aria-current="page"] {
+  background: var(--ink-on-dark);
+  color: var(--surface-0);
+  font-weight: 700;
+}
+
+.shell-rail-end {
+  margin-top: auto;
+}
+
+/* The status dot on a rail destination (beta's, shared). */
+.shell-rail-item {
+  position: relative;
+}
+.shell-rail-dot {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  width: 8px;
+  height: 8px;
+  background: var(--ink-on-dark);
+  border-radius: var(--radius-full);
+}
+.shell-rail-item[aria-current="page"] .shell-rail-dot {
+  background: var(--surface-0);
+}
+
+/* ---- header --------------------------------------------------------------- */
+
+.shell-main {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.shell-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: var(--layout-header-h);
+  padding: 0 var(--space-6);
+  background: var(--surface-1);
+  border-bottom: var(--rule-w) solid var(--rule);
+}
+
+.shell-title {
+  margin: 0;
+  font: var(--type-page-title);
+  letter-spacing: var(--tracking-page-title);
+  white-space: nowrap;
+}
+
+.shell-count {
+  display: inline-flex;
+  align-items: center;
+  height: var(--layout-count-badge-h);
+  padding: 0 7px;
+  background: var(--ink);
+  color: var(--surface-1);
+  font: var(--type-keycap);
+}
+[data-density="compact"] .shell-count {
+  padding: 0 6px;
+}
+
+.shell-header-gap {
+  flex: 1;
+}
+
+.shell-saved-auto {
+  font: var(--type-label-mono);
+  color: var(--ink);
+}
+
+.shell-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 1 380px;
+  min-width: 140px;
+  height: var(--layout-search-h);
+  border-bottom: var(--rule-field-w) solid var(--rule-field);
+}
+.shell-search:focus-within {
+  border-bottom-color: var(--accent);
+}
+.shell-search input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  font: var(--type-button);
+}
+.shell-search input::placeholder {
+  color: var(--ink-muted);
+  opacity: 1;
+}
+.shell-search-hint {
+  font: var(--type-keycap);
+  color: var(--ink-muted);
+}
+
+.shell-button-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  height: var(--layout-button-h);
+  padding: 0 9px 0 var(--space-4);
+  background: var(--ink);
+  color: var(--surface-1);
+  border: 0;
+  border-radius: var(--radius-m);
+  font: var(--type-button);
+  white-space: nowrap;
+}
+.shell-button-primary .shell-keycap {
+  height: 22px;
+  background: var(--surface-1);
+  color: var(--ink);
+}
+
+/* ---- key-hint footer ----------------------------------------------------- */
+
+.shell-footer {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 0 var(--space-6);
+  background: var(--surface-0);
+  color: var(--ink-dim);
+  font: var(--type-hint);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.shell-footer-counter {
+  min-width: 62px;
+  color: var(--ink-on-dark);
+  font: var(--type-keycap);
+}
+.shell-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.shell-footer .shell-keycap {
+  background: var(--ink-on-dark);
+  color: var(--surface-0);
+}
+.shell-footer-gap {
+  flex: 1;
+}
+.shell-footer-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.shell-dot {
+  width: 8px;
+  height: 8px;
+  background: var(--ink-on-dark);
+  border-radius: var(--radius-full);
+}
+
+/* ---- list | reader -------------------------------------------------------- */
+
+/* The inbox stays mounted behind the other destinations, hidden. */
+.shell [hidden] {
+  display: none;
+}
+.shell-inbox {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.shell-panes {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--layout-list-w) minmax(0, 1fr);
+}
+
+.shell-list-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface-2);
+  border-right: var(--rule-w) solid var(--rule);
+}
+.shell-list-pane .shell-banner {
+  margin: 0;
+  background: var(--surface-1);
+}
+
+.shell-list-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  position: relative;
+}
+
+/* Wave 2: a day over its rows (38px at M: 12px, the label, 8px, the 2px
+   rule). The one over the top row sticks; it covers the marker under it. */
+.shell-day {
+  z-index: 2;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: var(--space-3) var(--layout-row-pad-right) var(--space-2)
+    calc(var(--layout-row-marker) + var(--layout-row-pad-left));
+  background: var(--surface-2);
+  border-bottom: var(--rule-w) solid var(--rule);
+  color: var(--ink);
+  font: var(--type-status-label);
+  letter-spacing: var(--tracking-status-label);
+  text-transform: uppercase;
+}
+.shell-day-count {
+  color: var(--ink-muted);
+  font: var(--type-label-mono);
+  letter-spacing: 0;
+}
+
+.shell-nomatch {
+  margin: 0;
+  padding: var(--space-6) var(--space-5);
+  font: var(--type-row-title);
+}
+.shell-nomatch span {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--ink-muted);
+  font: var(--type-row-preview);
+}
+
+.shell-list-loading {
+  padding: var(--space-3) var(--space-5);
+  color: var(--ink-muted);
+  font: var(--type-row-preview);
+}
+
+.shell-panes-error {
+  padding: var(--space-6);
+}
+
+/* A row hugs its content: 14px padding, title, 2px, preview. The divider is a
+   1px background line, so it adds no height (68px at M, 36px compact). */
+.shell-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--layout-row-pad-y) var(--layout-row-pad-right)
+    var(--layout-row-pad-y)
+    calc(var(--layout-row-marker) + var(--layout-row-pad-left));
+  color: var(--ink-reading);
+  background: linear-gradient(var(--line), var(--line)) bottom / 100% 1px
+    no-repeat;
+}
+.shell-row-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.shell-row-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: var(--type-row-title);
+  letter-spacing: var(--tracking-row-title);
+}
+.shell-row-date {
+  flex: none;
+  color: var(--ink-muted);
+  font: var(--type-label-mono);
+}
+.shell-row-meta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+.shell-row-delete {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0;
+  height: 20px;
+  margin-left: 0;
+  padding: 0;
+  overflow: hidden;
+  background: none;
+  border: 0;
+  color: var(--ink-muted);
+  opacity: 0;
+  pointer-events: none;
+}
+.shell-row:hover .shell-row-delete,
+.shell-row-selected .shell-row-delete,
+.shell-row:focus-within .shell-row-delete {
+  width: 20px;
+  margin-left: var(--space-2);
+  opacity: 1;
+  pointer-events: auto;
+}
+.shell-row-delete:hover {
+  color: var(--ink);
+}
+.shell-row-selected .shell-row-delete {
+  color: var(--ink-select-muted);
+}
+.shell-row-selected .shell-row-delete:hover {
+  color: var(--ink-on-dark);
+}
+
+/* Row context menu: flat Gallery surface, 2px ink border, square corners, no shadow. */
+.shell-context-menu {
+  position: fixed;
+  z-index: 20;
+  min-width: 164px;
+  padding: var(--space-1) 0;
+  background: var(--surface-1);
+  border: var(--rule-w) solid var(--rule);
+}
+.shell-context-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 36px;
+  padding: 0 var(--space-4);
+  background: none;
+  border: 0;
+  color: var(--ink);
+  font: var(--type-button);
+  text-align: left;
+}
+.shell-context-item:hover,
+.shell-context-item:focus-visible {
+  outline: none;
+  background: var(--surface-select);
+  color: var(--ink-on-dark);
+}
+/* Wave 2: the row menu's Color row. Swatches are round, like the dot; the
+   ring (not the outline, which stays the focus marker) marks the note's own. */
+.shell-context-head {
+  display: block;
+  padding: var(--space-2) var(--space-4) var(--space-1);
+  color: var(--ink-muted);
+  font: var(--type-status-label);
+  letter-spacing: var(--tracking-status-label);
+  text-transform: uppercase;
+}
+.shell-context-swatches {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-4) var(--space-2);
+}
+.shell-context-swatch {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 2px solid var(--surface-1);
+  border-radius: var(--radius-full);
+}
+.shell-context-swatch:hover,
+.shell-context-swatch[aria-checked="true"] {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.shell-context-rule {
+  margin: var(--space-1) 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* Wave 2: a note's color, an 8px dot left of its title. */
+.shell-row-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--space-2);
+  border-radius: var(--radius-full);
+  vertical-align: middle;
+}
+.shell-row-preview {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-muted);
+  font: var(--type-row-preview);
+}
+.shell-row-tags {
+  display: flex;
+  gap: var(--space-3);
+  margin-top: 2px;
+  color: var(--ink-muted);
+  font: var(--type-label-mono);
+}
+
+/* Selected is inverted; the cadmium marker slides to it (one element, on the
+   snap spring, transform only). */
+.shell-row-selected {
+  background: var(--surface-select);
+  color: var(--ink-on-dark);
+}
+.shell-row-selected .shell-row-date,
+.shell-row-selected .shell-row-preview,
+.shell-row-selected .shell-row-tags {
+  color: var(--ink-select-muted);
+}
+.shell-marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: var(--layout-row-marker);
+  background: var(--accent);
+  pointer-events: none;
+  transition: transform var(--snap-ms, 0ms) var(--snap-ease, linear);
+}
+
+/* Compact: one line, title | preview | date (+ hover/selected delete); tags stay off. */
+[data-density="compact"] .shell-row {
+  display: grid;
+  grid-template-columns: 152px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--space-3);
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+[data-density="compact"] .shell-row-top {
+  display: contents;
+}
+[data-density="compact"] .shell-row-title {
+  order: 1;
+}
+[data-density="compact"] .shell-row-preview {
+  order: 2;
+}
+[data-density="compact"] .shell-row-meta {
+  order: 3;
+  justify-self: end;
+}
+[data-density="compact"] .shell-row-date {
+  min-width: 44px;
+  text-align: right;
+}
+[data-density="compact"] .shell-row-tags {
+  display: none;
+}
+
+.shell-skeleton .shell-row {
+  min-height: 68px;
+}
+[data-density="compact"] .shell-skeleton .shell-row {
+  min-height: 36px;
+}
+.shell-skeleton-bar {
+  display: block;
+  width: 60%;
+  height: 12px;
+  background: var(--line);
+}
+.shell-skeleton-short {
+  width: 85%;
+  height: 10px;
+}
+
+/* ---- reader --------------------------------------------------------------- */
+
+.shell-reader {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 28px var(--layout-reader-gutter) 0;
+  background: var(--surface-3);
+}
+.shell-reader-empty {
+  margin: 0;
+  color: var(--ink-muted);
+  font: var(--type-body);
+}
+.shell-reader-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink-muted);
+  font: var(--type-row-preview);
+}
+.shell-reader-status strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+.shell-reader .shell-banner {
+  margin: var(--space-4) 0 0;
+}
+
+/* The column holds the 68ch measure at every text step. */
+.shell-reader-scroll {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: var(--text-measure);
+  font: var(--type-body);
+}
+.shell-title-input {
+  flex: none;
+  width: 100%;
+  margin-top: var(--space-6);
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--ink-reading);
+  caret-color: var(--accent);
+  font: var(--type-note-title);
+  letter-spacing: var(--tracking-note-title);
+}
+.shell-title-input::placeholder {
+  color: var(--ink-muted);
+  opacity: 1;
+}
+.shell-reader-tags {
+  display: flex;
+  flex: none;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  color: var(--ink-muted);
+  font: var(--type-label-mono);
+}
+.shell-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.shell-tag-remove {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-full);
+  color: var(--ink-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.shell-tag-remove:hover {
+  color: var(--ink);
+}
+/* The summary: type-led, set off by two hairlines, no tint. */
+.shell-reader-summary {
+  flex: none;
+  margin-top: var(--space-4);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.shell-reader-summary .shell-status-label {
+  color: var(--ink-muted);
+}
+.shell-reader-summary p {
+  margin: var(--space-1) 0 0;
+  color: var(--ink-reading);
+  font: var(--type-body);
+}
+/*
+ * The rich body (Wave 3B): one Markdown line is one block, so blocks sit
+ * flush like the lines of the old textarea. The wrapper scrolls; the title
+ * above it stays put. No toolbar: formatting is keys and Markdown shortcuts.
+ */
+.shell-body {
+  flex: 1;
+  min-height: 0;
+  margin-top: var(--space-5);
+  overflow-y: auto;
+}
+.shell-body-input {
+  min-height: 100%;
+  padding: 0 0 var(--space-6);
+  color: var(--ink-reading);
+  caret-color: var(--accent);
+  font: var(--type-body);
+  overflow-wrap: anywhere;
+}
+.shell-body-input :is(p, h1, h2, h3, h4, h5, h6, ul, ol, pre) {
+  margin: 0;
+}
+.shell-body-input :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: var(--weight-section-title);
+  letter-spacing: var(--tracking-note-title);
+}
+.shell-body-input h1 {
+  font-size: calc(var(--text-body) * 1.3);
+}
+.shell-body-input h2 {
+  font-size: calc(var(--text-body) * 1.15);
+}
+.shell-body-input :is(ul, ol) {
+  padding-left: 1.5em;
+}
+.shell-body-input ul {
+  list-style: square;
+}
+.shell-body-input ul[data-type="taskList"] {
+  padding-left: 0;
+  list-style: none;
+}
+.shell-body-input li[data-checked] {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.shell-body-input li[data-checked] > label {
+  flex: none;
+  user-select: none;
+}
+.shell-body-input li[data-checked] > div {
+  flex: 1;
+  min-width: 0;
+}
+.shell-body-input li[data-checked="true"] > div {
+  color: var(--ink-muted);
+}
+.shell-body-input input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  border-radius: 0;
+  accent-color: var(--ink);
+}
+.shell-body-input code {
+  padding: 0 0.2em;
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+.shell-body-input pre {
+  padding: var(--space-3);
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  white-space: pre-wrap;
+}
+.shell-body-input pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+.shell-body-input a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.shell-inline-image {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  vertical-align: bottom;
+  border: 1px solid var(--line);
+}
+.shell-inline-image.ProseMirror-selectednode {
+  outline: 2px solid var(--ink);
+}
+
+/* Wave 4A: `#tag` / `@mention` chips are ink on a hairline, mono, square. */
+.shell-mention {
+  padding: 0 0.25em;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  cursor: pointer;
+}
+.shell-mention:hover {
+  border-color: var(--ink);
+}
+/* The `#` / `@` menu: the context menu's flat surface and 2px rule. */
+.shell-mention-menu {
+  position: fixed;
+  z-index: 20;
+  min-width: 220px;
+  max-width: 360px;
+  padding: var(--space-1) 0;
+  background: var(--surface-1);
+  border: var(--rule-w) solid var(--rule);
+}
+.shell-mention-option {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  color: var(--ink);
+  font: var(--type-row-title);
+  cursor: pointer;
+}
+.shell-mention-option > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.shell-mention-option.is-active {
+  background: var(--surface-select);
+  color: var(--ink-on-dark);
+}
+.shell-mention-hint {
+  flex: none;
+  color: var(--ink-muted);
+  font: var(--type-label-mono);
+}
+.shell-mention-option.is-active .shell-mention-hint {
+  color: var(--ink-select-muted);
+}
+
+/* The relation view takes the list pane: a heading, then rows. */
+.shell-relation {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.shell-relation-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--layout-row-pad-right) var(--space-3)
+    calc(var(--layout-row-marker) + var(--layout-row-pad-left));
+  border-bottom: 1px solid var(--line);
+}
+.shell-relation-head {
+  flex-wrap: wrap;
+}
+/* Its own line above the title: the way back without knowing Esc. */
+.shell-relation-back {
+  flex-basis: 100%;
+  text-align: left;
+}
+.shell-relation-head h2 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: var(--type-section-title);
+  font-family: var(--font-mono);
+}
+.shell-relation-head .shell-status-label {
+  flex: none;
+  color: var(--ink-muted);
+}
+.shell-relation-list:focus-visible {
+  outline: none;
+}
+
+/* Gallery attachment preview strip (Phase 1, flat monochrome, square corners). */
+.shell-attachments {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-4) 0 var(--space-6);
+  border-top: 1px solid var(--line);
+}
+.shell-attachment-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.shell-attachment-thumb {
+  display: block;
+  width: 112px;
+  height: 84px;
+  object-fit: cover;
+  background: var(--surface-1);
+}
+.shell-attachment-remove {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--ink-muted);
+  font: var(--type-hint);
+  text-decoration: none;
+}
+.shell-attachment-remove:hover,
+.shell-attachment-remove:focus-visible {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+/* ---- banner, toast ---------------------------------------------------------- */
+
+.shell-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-2);
+  border-left: 4px solid var(--ink);
+  border-radius: var(--radius-s);
+  font: 400 var(--text-row-title) / var(--leading-row-title) var(--font-ui);
+}
+.shell-banner-text {
+  flex: 1;
+  min-width: 0;
+}
+.shell-banner strong {
+  font-weight: 700;
+}
+.shell-banner details {
+  margin-top: var(--space-1);
+  color: var(--ink-muted);
+  font: var(--type-row-preview);
+}
+.shell-banner code {
+  display: block;
+  margin-top: var(--space-1);
+  font: var(--type-label-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.shell-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--layout-footer-h) + var(--space-4));
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: var(--layout-button-h);
+  padding: 0 var(--space-4);
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: var(--surface-1);
+  border-radius: var(--radius-s);
+  font: var(--type-button);
+}
+.shell-toast-action {
+  padding: 0;
+  background: none;
+  border: 0;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+/* ---- empty store ------------------------------------------------------------- */
+
+.shell-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  width: min(100%, 440px);
+  margin: auto;
+  padding: var(--space-6);
+}
+.shell-empty-title {
+  margin: 0;
+  font: var(--type-note-title);
+  letter-spacing: var(--tracking-note-title);
+}
+.shell-empty-line {
+  margin: 0;
+  font: var(--type-body);
+}
+.shell-empty-loop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  margin: 0;
+  font: var(--type-button);
+}
+.shell-empty-loop span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* ---- settings frame ------------------------------------------------------------ */
+
+.shell-settings {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--layout-settings-nav-w) minmax(0, 1fr);
+}
+.shell-settings-nav {
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--space-4);
+  background: var(--surface-2);
+  border-right: var(--rule-w) solid var(--rule);
+}
+.shell-settings-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: var(--layout-settings-nav-row-h);
+  padding: 0 var(--space-6);
+  background: none;
+  border: 0;
+  color: var(--ink-muted);
+  font: 600 var(--text-row-title) / 1.2 var(--font-ui);
+  text-align: left;
+}
+.shell-settings-row[aria-selected="true"] {
+  background: var(--surface-select);
+  color: var(--ink-on-dark);
+  font-weight: 700;
+}
+.shell-settings-row:focus-visible {
+  outline: none;
+  background-image: linear-gradient(var(--accent), var(--accent));
+  background-size: 4px 100%;
+  background-repeat: no-repeat;
+}
+.shell-settings-pane {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-8) var(--layout-reader-gutter) var(--space-12);
+}
+.shell-settings-pane:focus-visible {
+  outline: none;
+}
+
+.shell-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.shell-section-title {
+  margin: 0 0 var(--space-3);
+  font: var(--type-section-title);
+  letter-spacing: var(--tracking-section-title);
+}
+.shell-section-head .shell-section-title {
+  margin-bottom: 0;
+}
+.shell-status-label {
+  color: var(--ink);
+  font: var(--type-status-label);
+  letter-spacing: var(--tracking-status-label);
+  text-transform: uppercase;
+}
+.shell-help {
+  margin: var(--space-2) 0 var(--space-6);
+  color: var(--ink-muted);
+  font: var(--type-row-preview);
+}
+
+/* ---- Settings > Appearance ------------------------------------------------------ */
+
+.shell-appearance-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: var(--space-12);
+}
+@media (max-width: 1040px) {
+  .shell-appearance-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.shell-appearance-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+/* Five stops on a 2px track. The specimen box is 48px, then 8px, then a 22px
+   mark row, so the track runs through the mark centres at 67px. */
+.shell-textsize-track {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  margin-top: var(--space-4);
+}
+.shell-textsize-track::before {
+  content: "";
+  position: absolute;
+  top: 66px;
+  left: 10%;
+  right: 10%;
+  height: 2px;
+  background: var(--rule);
+}
+.shell-textsize-stop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 24px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--ink-muted);
+}
+.shell-textsize-aa {
+  display: flex;
+  align-items: flex-end;
+  height: 48px;
+  margin-bottom: var(--space-2);
+  font-family: var(--font-display);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: var(--tracking-note-title);
+}
+.shell-textsize-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+}
+.shell-textsize-mark::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  background: var(--ink);
+}
+.shell-textsize-name {
+  margin-top: var(--space-2);
+  color: var(--ink);
+  font: var(--type-button);
+}
+.shell-textsize-px {
+  margin-top: 2px;
+  color: var(--ink-muted);
+  font: var(--type-label-mono);
+}
+.shell-textsize-stop[aria-checked="true"] {
+  color: var(--ink);
+}
+.shell-textsize-stop[aria-checked="true"] .shell-textsize-mark::before {
+  width: 22px;
+  height: 22px;
+}
+.shell-textsize-stop[aria-checked="true"] .shell-textsize-name,
+.shell-textsize-stop[aria-checked="true"] .shell-textsize-px {
+  font-weight: 700;
+  color: var(--ink);
+}
+/* The cadmium underline is the focus marker for the control. */
+.shell-textsize-stop[aria-checked="true"] .shell-textsize-px::after {
+  content: "";
+  display: block;
+  width: 32px;
+  height: 4px;
+  margin: var(--space-2) auto 0;
+  background: var(--accent);
+}
+
+.shell-segmented {
+  display: flex;
+  gap: 2px;
+}
+.shell-segment {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 var(--space-3);
+  background: var(--surface-2);
+  border: 0;
+  border-radius: var(--radius-m);
+  color: var(--ink);
+  font: var(--type-row-title);
+  text-align: left;
+}
+.shell-segment span {
+  color: var(--ink-muted);
+  font: var(--type-label-mono);
+}
+.shell-segment[aria-checked="true"] {
+  background: var(--surface-select);
+  color: var(--ink-on-dark);
+}
+.shell-segment[aria-checked="true"] span {
+  color: var(--ink-select-muted);
+}
+.shell-segmented-density .shell-segment {
+  flex: 0 0 146px;
+  height: 60px;
+}
+.shell-segmented-theme .shell-segment,
+.shell-segmented-motion .shell-segment {
+  flex: 0 0 98px;
+  height: var(--layout-button-h);
+  align-items: center;
+  text-align: center;
+}
+.shell-segmented-motion .shell-segment {
+  flex-basis: 140px;
+}
+
+.shell-preview {
+  margin-top: var(--space-8);
+  padding-top: var(--space-5);
+  border-top: var(--rule-w) solid var(--rule);
+}
+.shell-preview-caption {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-5);
+  color: var(--ink-muted);
+  font: var(--type-row-preview);
+}
+.shell-preview-body {
+  display: grid;
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+  gap: var(--space-10);
+  align-items: start;
+}
+.shell-preview-list {
+  background: var(--surface-2);
+}
+.shell-preview-list .shell-row-selected {
+  background:
+    linear-gradient(var(--accent), var(--accent)) left / 4px 100% no-repeat,
+    var(--surface-select);
+}
+.shell-preview-reader {
+  min-width: 0;
+  overflow: hidden;
+}
+.shell-moment {
+  display: flex;
+  align-items: flex-end;
+  font: var(--type-moment);
+  letter-spacing: var(--tracking-moment);
+  white-space: nowrap;
+}
+.shell-moment-stop {
+  display: inline-flex;
+  margin: 0 0 -5px 12px;
+}
+.shell-moment-meta {
+  margin: var(--space-2) 0 var(--space-6);
+  color: var(--ink-muted);
+  font: var(--type-label-mono);
+}
+.shell-preview-title {
+  margin: 0;
+  font: var(--type-note-title);
+  letter-spacing: var(--tracking-note-title);
+}
+.shell-preview-text {
+  margin: var(--space-2) 0 0;
+  color: var(--ink-reading);
+  font: var(--type-body);
+}
+
+/* ---- The reader's status row ------------------------------------------------ */
+
+/* The status row wraps rather than overlap when the window is narrow. */
+.shell-reader-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+}
+.shell-reader-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+.shell-reader-delete {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--ink-muted);
+  text-decoration: none;
+}
+.shell-reader-delete:hover,
+.shell-reader-delete:focus-visible {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.shell-link:disabled {
+  color: var(--ink-muted);
+  text-decoration: none;
+  cursor: default;
+}
+
+.shell-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 30px;
+  padding: 0 var(--space-3);
+  background: var(--surface-2);
+  border: 0;
+  border-radius: var(--radius-s);
+}
+.shell-picker {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: 5;
+  min-width: 220px;
+  padding: var(--space-1) 0;
+  background: var(--surface-1);
+  border: var(--rule-w) solid var(--rule);
+}
+.shell-picker:focus-visible {
+  outline: none;
+}
+/* ---- Note colors (Wave 2) --------------------------------------------- */
+
+/* A color's swatch: round like the row's dot; "none" is an empty ring. */
+.shell-swatch {
+  flex: none;
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-full);
+}
+.shell-swatch-none {
+  border: 2px solid var(--ink-struck);
+}
+
+/* The filter chips over the list: All, then each color in use. */
+.shell-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--layout-row-pad-right) var(--space-3)
+    calc(var(--layout-row-marker) + var(--layout-row-pad-left));
+  border-bottom: 1px solid var(--line);
+}
+.shell-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 26px;
+  padding: 0 var(--space-2);
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  font: 600 var(--text-hint) / 1 var(--font-ui);
+}
+.shell-filter-chip:hover {
+  border-color: var(--ink);
+}
+.shell-filter-chip[aria-pressed="true"] {
+  background: var(--surface-select);
+  border-color: var(--surface-select);
+  color: var(--ink-on-dark);
+}
+
+/* The note header's color button (a chip, like the provider's); its menu
+   hangs under it, left-aligned so it stays in the reader when it wraps. */
+.shell-color {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+.shell-color-button {
+  font: 600 var(--text-hint) / 1 var(--font-ui);
+}
+.shell-color-name {
+  min-width: 0;
+  max-width: 16ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.shell-color-menu {
+  right: auto;
+  left: 0;
+}
+.shell-color-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  height: 36px;
+  padding: 0 var(--space-4);
+  background: none;
+  border: 0;
+  color: var(--ink);
+  font: var(--type-button);
+  text-align: left;
+}
+.shell-color-item:hover,
+.shell-color-item:focus-visible {
+  outline: none;
+  background: var(--surface-select);
+  color: var(--ink-on-dark);
+}
+.shell-color-key {
+  margin-left: auto;
+  color: var(--ink-muted);
+  font: var(--type-label-mono);
+}
+.shell-color-item:hover .shell-color-key,
+.shell-color-item:focus-visible .shell-color-key {
+  color: var(--ink-select-muted);
+}
+
+.shell-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.shell-button-primary:disabled {
+  background: var(--ink-muted);
+  cursor: default;
+}
+
+/* ---- first run (S16 welcome, S17 Mac hotkey help) -------------------------------- */
+
+/* A full-window screen: no rail, one column, the footer stays. */
+.shell-firstrun {
+  grid-template-columns: minmax(0, 1fr);
+}
+.shell-firstrun-main {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  min-height: 0;
+  overflow: auto;
+}
+.shell-firstrun-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  width: min(100%, 720px);
+  margin: auto;
+  padding: var(--space-8) var(--space-6);
+}
+.shell-firstrun-title {
+  margin: 0;
+  font: var(--type-note-title);
+  letter-spacing: var(--tracking-note-title);
+}
+.shell-firstrun-line {
+  max-width: var(--text-measure);
+  margin: 0;
+  font: var(--type-body);
+}
+.shell-firstrun-line .shell-keycap {
+  vertical-align: middle;
+}
+.shell-firstrun-title .shell-keycap {
+  height: 1em;
+  min-width: 1em;
+  padding: 0 0.2em;
+  font-size: 0.55em;
+  vertical-align: middle;
+}
+.shell-firstrun-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+  margin-top: var(--space-2);
+}
+.shell-firstrun .shell-button-primary:disabled {
+  background: var(--ink-muted);
+  cursor: default;
+}
+.shell-firstrun .shell-link:disabled {
+  color: var(--ink-muted);
+  text-decoration: none;
+  cursor: default;
+}
+
+/* The hotkey help. */
+.shell-firstrun-permission {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: min(100%, var(--text-measure));
+  padding: var(--space-3) 0 var(--space-3) var(--space-4);
+  border-left: var(--rule-w) solid var(--rule);
+  font: var(--type-body);
+}
+.shell-firstrun-permission-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+.shell-firstrun-permission-label {
+  font: var(--type-button);
+}
+.shell-firstrun-permission-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.shell-firstrun-help {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  max-width: var(--text-measure);
+  padding: var(--space-4) 0 0 var(--space-4);
+  border-left: var(--rule-w) solid var(--rule);
+  font: var(--type-body);
+}
+.shell-firstrun-help p {
+  margin: 0;
+}
+.shell-firstrun-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  font: var(--type-button);
+}
+.shell-firstrun-switch input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+/* Onboarding finale. The companion grows into the middle, the words
+   follow, then the liquid-glass sweep turns the page. */
+.shell-firstrun-finale {
+  align-items: center;
+  text-align: center;
+}
+.shell-firstrun-finale-companion {
+  animation: shell-finale-grow 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.shell-firstrun-finale .shell-firstrun-title,
+.shell-firstrun-finale .shell-firstrun-line,
+.shell-firstrun-finale .shell-firstrun-actions {
+  animation: shell-finale-rise 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: 520ms;
+}
+.shell-firstrun-finale .shell-firstrun-line {
+  animation-delay: 640ms;
+}
+.shell-firstrun-finale .shell-firstrun-actions {
+  justify-content: center;
+  animation-delay: 760ms;
+}
+@keyframes shell-finale-grow {
+  from {
+    transform: scale(0.45) translateY(40px);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@keyframes shell-finale-rise {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+/* Between steps: each one lands. The companion hops in, the words rise after
+   it. Enter only, never an exit, so a step change is never held up. */
+.shell-firstrun-screen:not(.shell-firstrun-finale) > * {
+  animation: shell-step-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(
+    var(--motion-stagger-start) + var(--step-i, 0) * var(--motion-stagger-step)
+  );
+}
+.shell-firstrun-screen > :nth-child(2) {
+  --step-i: 1;
+}
+.shell-firstrun-screen > :nth-child(3) {
+  --step-i: 2;
+}
+.shell-firstrun-screen > :nth-child(4) {
+  --step-i: 3;
+}
+.shell-firstrun-screen > :nth-child(n + 5) {
+  --step-i: 4;
+}
+.shell-firstrun-screen:not(.shell-firstrun-finale) > .shell-firstrun-companion {
+  animation: shell-step-hop 520ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  animation-delay: 0ms;
+}
+@keyframes shell-step-rise {
+  from {
+    transform: translateY(10px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes shell-step-hop {
+  /* The hop is in the shape, like Mur's own: up past rest, then settle. */
+  from {
+    transform: translateY(8px) scale(0.92);
+    opacity: 0;
+  }
+  60% {
+    transform: translateY(-3px) scale(1.02);
+    opacity: 1;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .shell-firstrun-screen > *,
+  :root:not([data-motion="full"]) .shell-firstrun-finale-companion,
+  :root:not([data-motion="full"]) .shell-firstrun-finale .shell-firstrun-title,
+  :root:not([data-motion="full"]) .shell-firstrun-finale .shell-firstrun-line,
+  :root:not([data-motion="full"])
+    .shell-firstrun-finale
+    .shell-firstrun-actions {
+    animation: none;
+  }
+}
+:root[data-motion="reduced"] .shell-firstrun-screen > *,
+:root[data-motion="reduced"] .shell-firstrun-finale-companion,
+:root[data-motion="reduced"] .shell-firstrun-finale .shell-firstrun-title,
+:root[data-motion="reduced"] .shell-firstrun-finale .shell-firstrun-line,
+:root[data-motion="reduced"] .shell-firstrun-finale .shell-firstrun-actions {
+  animation: none;
+}

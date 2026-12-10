@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"]
+  },
+  "extends": "./tsconfig.base.json",
+  "include": [
+    "ui/tokens/src",
+    "ui/motion/src",
+    "ui/capture/src",
+    "ui/companion/src",
+    "ui/main/src",
+    "ui/src"
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "dependencies": {
+    "@neutron/ui-motion": "workspace:*",
+    "@neutron/ui-tokens": "workspace:*"
+  },
+  "description": "Neutron companion: Mur, code-drawn SVG shared by the capture and main windows",
+  "devDependencies": {
+    "@testing-library/react": "^16.3.3",
+    "jsdom": "^25.0.1"
+  },
+  "exports": {
+    ".": "./src/index.tsx"
+  },
+  "main": "./src/index.tsx",
+  "name": "@neutron/ui-companion",
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "types": "./src/index.tsx",
+  "version": "0.1.0"
+}

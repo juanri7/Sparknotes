@@ -1,0 +1,411 @@
+/*
+ * Gallery skin tokens: DESIGN.md frontmatter -> CSS custom properties.
+ * Token NAMES are the contract (DESIGN.md "Skin token contract"); a custom
+ * property is `--<name>`. gallery.test.ts parses DESIGN.md and fails when a
+ * value here drifts from it, so edit both together.
+ *
+ * Root attributes (all optional, set on <html>):
+ *   data-theme="light|dark|system"   default system when unset -> OS decides
+ *   data-text-step="xs|s|m|l|xl"     default m
+ *   data-density="compact"           default comfortable
+ *   data-skin="..."                  default Gallery (this file's :root block)
+ *
+ * Skins: Gallery is the default and lives in the :root blocks below. A skin is
+ * only a block of overrides under [data-skin="name"], placed after the dark
+ * blocks (and, for a skin that has its own dark values, a second
+ * [data-skin="name"][data-theme="dark"] block). Stable paints Gallery only.
+ *
+ * Red (--accent, --mur-*) is reserved for Mur, the save period and the focus
+ * marker. Nothing else may use it.
+ */
+
+@import "./fonts.css";
+
+/* ---- Light theme, comfortable density, text step M ---------------------- */
+:root {
+  color-scheme: light;
+
+  /* Surface: 0 bezel, 1 wall, 2 plinth, 3 paper; raised sheets */
+  --surface-0: #0a0a0a;
+  --surface-1: #ffffff;
+  --surface-2: #f4f4f4;
+  --surface-3: #ffffff;
+  --surface-raised: #ffffff;
+  --line: #cfcfcf;
+  --surface-select: #0a0a0a;
+  --rule: #0a0a0a;
+  --rule-field: #0a0a0a;
+  --rule-w: 2px;
+  --rule-field-w: 2px;
+  --veil: #ffffffb8;
+
+  /* Ink */
+  --ink: #0a0a0a;
+  --ink-muted: #3b3b3b;
+  --ink-on-dark: #ffffff;
+  --ink-dim: #c4c4c4;
+  --ink-reading: #0a0a0a;
+  --ink-select-muted: #dadada;
+  --ink-struck: #6e6e6e;
+
+  /* Accent: cadmium. Mur, the save period, the focus marker. Nothing else. */
+  --accent: #e12b0e;
+  --accent-ink: #ffffff;
+  --accent-edge: #0a0a0a;
+  --accent-core: #ffd3cb;
+
+  /* Status: Gallery carries no status colour; the diff is typographic */
+  --ok: #0a0a0a;
+  --ok-ink: #0a0a0a;
+  --danger: #0a0a0a;
+  --danger-ink: #3b3b3b;
+  --diff-add: transparent;
+  --diff-del: transparent;
+
+  /* Note colors (Wave 2): the only multicolor thing, always a small round dot */
+  --note-orange: #f08a00;
+  --note-yellow: #e2b800;
+  --note-green: #1f9d55;
+  --note-teal: #0e9aa7;
+  --note-blue: #2563eb;
+  --note-violet: #7c3aed;
+  --note-pink: #db2777;
+  --note-gray: #8a8a8a;
+
+  /* Fonts: bundled (fonts.css); the stacks only cover a face that failed to load. */
+  --font-display:
+    "Inter Tight", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-ui: "Inter Tight", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono:
+    "IBM Plex Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  /* Shape and depth: square. Mur and status dots are the only round things. */
+  --radius-s: 0px;
+  --radius-m: 0px;
+  --radius-l: 0px;
+  --radius-full: 9999px;
+  --depth-key: none;
+
+  /* Spacing: 4px grid */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* Layout, design size 1280 x 800. header-h and footer-h are density-driven. */
+  --layout-window: 1280px;
+  --layout-rail-w: 64px;
+  --layout-rail-item: 52px;
+  --layout-companion-slot: 40px;
+  --layout-header-h: 56px;
+  --layout-footer-h: 32px;
+  --layout-list-w: 416px;
+  --layout-reader-w: 800px;
+  --layout-reader-gutter: 64px;
+  --layout-reader-column: 540px;
+  --layout-row-pad-y: 14px;
+  --layout-row-pad-left: 16px;
+  --layout-row-pad-right: 20px;
+  --layout-row-marker: 4px;
+  --layout-capture-w: 608px;
+  --layout-capture-h: 166px;
+  --layout-capture-pad-x: 28px;
+  --layout-capture-footer-h: 40px;
+  --layout-palette-w: 640px;
+  --layout-palette-row-h: 48px;
+  --layout-settings-nav-w: 240px;
+  --layout-settings-nav-row-h: 44px;
+  --layout-review-label-w: 132px;
+  --layout-review-row-pad: 20px;
+  --layout-apply-bar-h: 76px;
+
+  /* Density: comfortable (default). compact is a block below. */
+  --density: comfortable;
+  --layout-search-h: 36px;
+  --layout-button-h: 40px;
+  --layout-count-badge-h: 22px;
+  --row-lines: 2;
+
+  /* Text size: step M (3). Sizes only; the other steps are blocks below. */
+  --text-step: 3;
+  --text-floor: 12px;
+  --text-measure: 68ch;
+  --text-moment: 104px;
+  --text-headline: 64px;
+  --text-note-title: 40px;
+  --text-page-title: 26px;
+  --text-body: 17px;
+  --text-row-title: 15px;
+  --text-row-preview: 13px;
+  --text-label-mono: 12px;
+
+  /* Motion. Springs: settle time, stiffness, damping (mass 1). */
+  --motion-spring-snap: 120ms;
+  --motion-spring-snap-stiffness: 640;
+  --motion-spring-snap-damping: 40;
+  --motion-spring-settle: 220ms;
+  --motion-spring-settle-stiffness: 400;
+  --motion-spring-settle-damping: 32;
+  --motion-spring-travel: 360ms;
+  --motion-spring-travel-stiffness: 220;
+  --motion-spring-travel-damping: 22;
+  --motion-spring-exit: 150ms;
+  --motion-spring-exit-stiffness: 1300;
+  --motion-spring-exit-damping: 74;
+  --motion-reduced: 80ms;
+  --motion-stagger-start: 60ms;
+  --motion-stagger-step: 55ms;
+  --motion-save-cut-in: 120ms;
+  --motion-save-drop: 220ms;
+  --motion-save-hold-until: 1100ms;
+  --motion-save-fade-out: 120ms;
+  --motion-save-total: 1220ms;
+  --motion-save-reduced-fade-in: 80ms;
+  --motion-save-reduced-hold: 600ms;
+  --motion-save-reduced-fade-out: 80ms;
+  --motion-save-reduced-total: 760ms;
+
+  /* Companion: Mur (sizes, peel curl and the rest live in gallery.ts) */
+  --mur-body-hi: #f2512f;
+  --mur-body: #e12b0e;
+  --mur-body-lo: #b91e06;
+  --mur-edge: #ffffff;
+  --mur-peel: #3a3a3a;
+  --mur-peel-lo: #0a0a0a;
+  --mur-ink: #0a0a0a;
+  --mur-shadow-o: 0.16;
+  --companion-breath-scale: 1.03;
+  --companion-breath-duration: 3600ms;
+  --companion-blink-every: 6000ms;
+}
+
+/* ---- Text step: sizes per step. M is the :root block above. -------------- */
+[data-text-step="xs"] {
+  --text-step: 1;
+  --text-moment: 72px;
+  --text-headline: 44px;
+  --text-note-title: 30px;
+  --text-page-title: 22px;
+  --text-body: 14px;
+  --text-row-title: 13px;
+  --text-row-preview: 12px;
+  --text-label-mono: 12px;
+}
+
+[data-text-step="s"] {
+  --text-step: 2;
+  --text-moment: 88px;
+  --text-headline: 52px;
+  --text-note-title: 34px;
+  --text-page-title: 24px;
+  --text-body: 16px;
+  --text-row-title: 14px;
+  --text-row-preview: 12px;
+  --text-label-mono: 12px;
+}
+
+[data-text-step="l"] {
+  --text-step: 4;
+  --text-moment: 120px;
+  --text-headline: 72px;
+  --text-note-title: 46px;
+  --text-page-title: 30px;
+  --text-body: 19px;
+  --text-row-title: 17px;
+  --text-row-preview: 15px;
+  --text-label-mono: 13px;
+}
+
+[data-text-step="xl"] {
+  --text-step: 5;
+  --text-moment: 136px;
+  --text-headline: 80px;
+  --text-note-title: 52px;
+  --text-page-title: 34px;
+  --text-body: 21px;
+  --text-row-title: 19px;
+  --text-row-preview: 16px;
+  --text-label-mono: 14px;
+}
+
+/*
+ * Roles. Derived sizes scale with their anchor role (DESIGN.md OQ-21 leaves
+ * the per-step values open: proportional to the anchor, never below the floor).
+ * Line heights are the step-M ratio, so they scale with the size. Declared on
+ * :root and on any element that sets a step, so the calc()s see that element's
+ * own step. Use: `font: var(--type-body); letter-spacing: var(--tracking-body)`.
+ */
+:root,
+[data-text-step] {
+  --text-capture: calc(var(--text-note-title) * 25 / 40);
+  --text-section-title: calc(var(--text-page-title) * 20 / 26);
+  --text-palette-input: calc(var(--text-page-title) * 24 / 26);
+  --text-palette-row: calc(var(--text-row-title) * 18 / 15);
+  --text-button: max(var(--text-floor), calc(var(--text-row-title) * 14 / 15));
+  --text-hint: max(var(--text-floor), var(--text-label-mono));
+  --text-keycap: max(var(--text-floor), var(--text-label-mono));
+  --text-status-label: max(var(--text-floor), var(--text-label-mono));
+  --text-diff-glyph: max(var(--text-floor), calc(var(--text-body) * 14 / 17));
+
+  --leading-moment: calc(88 / 104);
+  --leading-headline: calc(68 / 64);
+  --leading-note-title: calc(44 / 40);
+  --leading-page-title: calc(32 / 26);
+  --leading-body: calc(26 / 17);
+  --leading-row-title: calc(20 / 15);
+  --leading-row-preview: calc(18 / 13);
+  --leading-label-mono: calc(16 / 12);
+  --leading-capture: calc(32 / 25);
+  --leading-section-title: calc(24 / 20);
+  --leading-palette-input: normal;
+  --leading-palette-row: normal;
+  --leading-button: calc(20 / 14);
+  --leading-hint: calc(16 / 12);
+  --leading-keycap: calc(16 / 12);
+  --leading-status-label: calc(16 / 12);
+  --leading-diff-glyph: calc(26 / 14);
+
+  --weight-moment: 900;
+  --weight-headline: 900;
+  --weight-note-title: 900;
+  --weight-page-title: 900;
+  --weight-body: 400;
+  --weight-row-title: 700;
+  --weight-row-preview: 400;
+  --weight-label-mono: 500;
+  --weight-capture: 800;
+  --weight-section-title: 900;
+  --weight-palette-input: 600;
+  --weight-palette-row: 500;
+  --weight-button: 700;
+  --weight-hint: 600;
+  --weight-keycap: 600;
+  --weight-status-label: 600;
+  --weight-diff-glyph: 600;
+
+  --tracking-moment: -0.06em;
+  --tracking-headline: -0.045em;
+  --tracking-note-title: -0.045em;
+  --tracking-page-title: -0.045em;
+  --tracking-row-title: -0.01em;
+  --tracking-capture: -0.025em;
+  --tracking-section-title: -0.03em;
+  --tracking-palette-input: -0.01em;
+  --tracking-status-label: 0.06em;
+
+  --type-moment: var(--weight-moment) var(--text-moment) / var(--leading-moment)
+    var(--font-display);
+  --type-headline: var(--weight-headline) var(--text-headline) /
+    var(--leading-headline) var(--font-display);
+  --type-note-title: var(--weight-note-title) var(--text-note-title) /
+    var(--leading-note-title) var(--font-display);
+  --type-page-title: var(--weight-page-title) var(--text-page-title) /
+    var(--leading-page-title) var(--font-display);
+  --type-body: var(--weight-body) var(--text-body) / var(--leading-body)
+    var(--font-ui);
+  --type-row-title: var(--weight-row-title) var(--text-row-title) /
+    var(--leading-row-title) var(--font-ui);
+  --type-row-preview: var(--weight-row-preview) var(--text-row-preview) /
+    var(--leading-row-preview) var(--font-ui);
+  --type-label-mono: var(--weight-label-mono) var(--text-label-mono) /
+    var(--leading-label-mono) var(--font-mono);
+  --type-capture: var(--weight-capture) var(--text-capture) /
+    var(--leading-capture) var(--font-ui);
+  --type-section-title: var(--weight-section-title) var(--text-section-title) /
+    var(--leading-section-title) var(--font-display);
+  --type-palette-input: var(--weight-palette-input) var(--text-palette-input) /
+    var(--leading-palette-input) var(--font-ui);
+  --type-palette-row: var(--weight-palette-row) var(--text-palette-row) /
+    var(--leading-palette-row) var(--font-ui);
+  --type-button: var(--weight-button) var(--text-button) / var(--leading-button)
+    var(--font-ui);
+  --type-hint: var(--weight-hint) var(--text-hint) / var(--leading-hint)
+    var(--font-ui);
+  --type-keycap: var(--weight-keycap) var(--text-keycap) / var(--leading-keycap)
+    var(--font-mono);
+  --type-status-label: var(--weight-status-label) var(--text-status-label) /
+    var(--leading-status-label) var(--font-mono);
+  --type-diff-glyph: var(--weight-diff-glyph) var(--text-diff-glyph) /
+    var(--leading-diff-glyph) var(--font-mono);
+}
+
+/* ---- Density: compact. The mock is drawn at text step XS (OQ-20). -------- */
+[data-density="compact"] {
+  --density: compact;
+  --layout-header-h: 44px;
+  --layout-footer-h: 28px;
+  --layout-search-h: 30px;
+  --layout-button-h: 32px;
+  --layout-count-badge-h: 20px;
+  --row-lines: 1;
+}
+
+/* ---- Dark theme: the twins of the light values, nothing else. ------------ */
+/* Explicit dark. */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --surface-0: #000000;
+  --surface-1: #0a0a0a;
+  --surface-2: #1a1a1a;
+  --surface-3: #0a0a0a;
+  --surface-raised: #1c1c1c;
+  --line: #2e2e2e;
+  --surface-select: #2c2c2c;
+  --rule: #474747;
+  --rule-field: #6a6a6a;
+  --rule-w: 1px;
+  --rule-field-w: 1px;
+  --veil: #0a0a0ab8;
+  --ink: #ffffff;
+  --ink-muted: #c8c8c8;
+  --ink-reading: #ededed;
+  --ink-struck: #8c8c8c;
+  --accent-edge: #ffffff;
+  --ok: #ededed;
+  --ok-ink: #ededed;
+  --danger: #ededed;
+  --danger-ink: #c8c8c8;
+  --mur-body-hi: #ff6a45;
+  --mur-body: #f2391b;
+  --mur-body-lo: #c92308;
+  --mur-shadow-o: 0.5;
+}
+
+/* System dark: same values, when the theme is unset or "system". Keep in step with the block above. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]),
+  :root[data-theme="system"] {
+    color-scheme: dark;
+    --surface-0: #000000;
+    --surface-1: #0a0a0a;
+    --surface-2: #1a1a1a;
+    --surface-3: #0a0a0a;
+    --surface-raised: #1c1c1c;
+    --line: #2e2e2e;
+    --surface-select: #2c2c2c;
+    --rule: #474747;
+    --rule-field: #6a6a6a;
+    --rule-w: 1px;
+    --rule-field-w: 1px;
+    --veil: #0a0a0ab8;
+    --ink: #ffffff;
+    --ink-muted: #c8c8c8;
+    --ink-reading: #ededed;
+    --ink-struck: #8c8c8c;
+    --accent-edge: #ffffff;
+    --ok: #ededed;
+    --ok-ink: #ededed;
+    --danger: #ededed;
+    --danger-ink: #c8c8c8;
+    --mur-body-hi: #ff6a45;
+    --mur-body: #f2391b;
+    --mur-body-lo: #c92308;
+    --mur-shadow-o: 0.5;
+  }
+}

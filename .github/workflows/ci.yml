@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  push:
+    branches: [main, stable]
+  pull_request:
+    branches: [main, stable]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      # The private lab runs Windows only: private repos spend GitHub Free's
+      # Actions allowance, and macOS minutes cost ~10x. The public repo
+      # (Sparknotes) is free and runs both. See docs/RELEASES.md.
+      matrix: ${{ fromJSON(github.repository == 'juanri7/Sparknotes' && '{"include":[{"os":"macos-15","target":"aarch64-apple-darwin"},{"os":"windows-latest","target":"x86_64-pc-windows-msvc"}]}' || '{"include":[{"os":"windows-latest","target":"x86_64-pc-windows-msvc"}]}') }}
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: neutron
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.6
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: neutron/pnpm-lock.yaml
+
+      - name: Setup Rust
+        # This action ignores rust-toolchain.toml, so the rev names the same
+        # version as /rust-toolchain.toml. Bump both together.
+        uses: dtolnay/rust-toolchain@1.98.1
+        with:
+          targets: ${{ matrix.target }}
+          components: rustfmt, clippy
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          # Workspace root is neutron/ (virtual workspace: src-tauri + xtask).
+          workspaces: neutron -> target
+
+      - name: Install JS deps
+        run: pnpm install --frozen-lockfile
+
+      - name: Quality gates
+        run: pnpm check
+        env:
+          CAPTURE_JS_BUDGET_KB: 100
+          # Typed ESLint over the whole workspace passed Node 20's ~2 GB default
+          # heap on macos-14 (7 GB RAM). ponytail: raise the cap; split the lint
+          # projects per package if it ever needs more than 4 GB.
+          NODE_OPTIONS: --max-old-space-size=4096
+
+      # Before any cargo step: tauri::generate_context! embeds ui/dist at compile time.
+      - name: Build UI
+        run: pnpm --filter @neutron/ui build
+
+      - name: Contract drift check (JSON Schema)
+        run: |
+          pnpm gen:contracts-schema
+          git diff --exit-code -- contracts/schema/contracts.schema.json
+
+      - name: Contract drift check (Rust codegen)
+        run: cargo xtask gen-contracts --check
+
+      - name: Rust format
+        run: cargo fmt --check --manifest-path host/tauri/src-tauri/Cargo.toml
+
+      - name: Rust clippy
+        run: cargo clippy --manifest-path host/tauri/src-tauri/Cargo.toml --all-targets -- -D warnings
+
+      - name: Rust tests
+        run: cargo test --manifest-path host/tauri/src-tauri/Cargo.toml
+
+      - name: Bundle size report
+        run: |
+          node bench/src/bundle-size.mjs --dist ui/dist
+          echo "### Bundle sizes" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          node bench/src/bundle-size.mjs --dist ui/dist >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+        env:
+          CAPTURE_JS_BUDGET_KB: 100
+
+      # The installer builds only on pushes to main (about 5 of a PR run's
+      # 16 minutes); PRs still run every gate above, and release.yml builds
+      # the signed one.
+      - name: Build Tauri app (unsigned)
+        if: github.ref == 'refs/heads/main'
+        uses: tauri-apps/tauri-action@v0
+        with:
+          projectPath: neutron/host/tauri
+          args: --target ${{ matrix.target }}
+        env:
+          # No signing — task 22 handles code signing/notarization at the end.
+          TAURI_SIGNING_PRIVATE_KEY: ''
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+
+      - name: Upload artifact
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: spark-${{ matrix.os }}-${{ matrix.target }}
+          path: |
+            neutron/target/${{ matrix.target }}/release/bundle/
+          retention-days: 14

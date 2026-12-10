@@ -1,0 +1,253 @@
+/*
+ * Mur. Needs @neutron/ui-tokens/gallery.css (--mur-*, --companion-*, --ink).
+ * Only transform and opacity ever animate. Everything that moves sits under
+ * [data-motion="full"]; under "reduced" Mur shows the final pose.
+ * Layers, outside in: .mur (box, ledge clip) > .mur-rise (peek rise, confetti)
+ * > .mur-body (tilt, lift, squash springs) > .mur-act (one-shots and loops)
+ * > .mur-layer (the SVG still; the new pose fades in over the old one).
+ */
+.mur {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  vertical-align: top;
+  pointer-events: none;
+  user-select: none;
+  color: var(--ink);
+}
+
+.mur-rise,
+.mur-body,
+.mur-act {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.mur-layer {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Peek sits behind the ledge: the box's bottom edge at the sticker's base (y 114 of 172). */
+.mur[data-ledge] {
+  clip-path: inset(-50% -50% 13.95% -50%);
+}
+
+.mur-body {
+  transform-origin: 50% 54.65%;
+}
+
+.mur-act {
+  transform-origin: 50% 86%;
+}
+
+.mur-layer-in {
+  animation: mur-fade var(--mur-fade) linear;
+}
+
+@keyframes mur-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Evolution (stage III and up: a deeper red; IV: a pearlescent peel). */
+.mur {
+  --mur-peel-mid: #151515;
+}
+.mur[data-stage="3"],
+.mur[data-stage="4"] {
+  --mur-body-hi: #f85a33;
+  --mur-body-lo: #a81804;
+}
+.mur[data-stage="4"] {
+  --mur-peel: #e9eeff;
+  --mur-peel-mid: #ffd9f2;
+  --mur-peel-lo: #dde6ff;
+}
+
+/* Palette. The only place Mur's colours are applied. */
+.mur-fill-edge {
+  fill: var(--mur-edge);
+}
+.mur-fill-ink {
+  fill: var(--mur-ink);
+}
+.mur-fill-body {
+  fill: var(--mur-body);
+}
+.mur-stroke-edge {
+  stroke: var(--mur-edge);
+}
+.mur-stroke-ink {
+  stroke: var(--mur-ink);
+}
+.mur-shadow {
+  fill: #000;
+  opacity: var(--mur-shadow-o);
+}
+
+/* Springs. The cubic-bezier is the fallback where linear() is unknown. */
+.mur[data-motion="full"] .mur-body {
+  transition: transform var(--mur-move-ms) cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.mur[data-motion="full"][data-state="peek"] .mur-rise {
+  animation: mur-rise var(--mur-peek-ms) cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+@supports (animation-timing-function: linear(0, 1)) {
+  .mur[data-motion="full"] .mur-body {
+    transition-timing-function: var(--mur-move-ease);
+  }
+  .mur[data-motion="full"][data-state="peek"] .mur-rise {
+    animation-timing-function: var(--mur-peek-ease);
+  }
+}
+
+/* One-shots, on entering the state. Relative to the pose the body springs to. */
+.mur[data-motion="full"][data-state="happy"] .mur-act {
+  animation: mur-hop 440ms ease-out;
+}
+.mur[data-motion="full"][data-state="celebrate"] .mur-act {
+  animation: mur-hops 1000ms ease-out;
+}
+.mur[data-motion="full"][data-state="concerned"] .mur-act {
+  animation: mur-shake 198ms linear;
+}
+.mur[data-motion="full"][data-state="celebrate"] .mur-confetti-g {
+  animation: mur-fall 600ms ease-out both;
+}
+
+/* Loops, only while the window is visible and focused. */
+.mur[data-motion="full"][data-loops][data-state="idle"] .mur-act {
+  animation: mur-breathe var(--companion-breath-duration) ease-in-out infinite
+    alternate;
+}
+.mur[data-motion="full"][data-loops][data-state="idle"] .mur-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mur-blink var(--companion-blink-every) infinite;
+}
+.mur[data-motion="full"][data-loops][data-state="reading"] .mur-pupil {
+  animation: mur-scan 450ms ease-in-out infinite alternate;
+}
+.mur[data-motion="full"][data-loops][data-state="sleepy"] .mur-bubble {
+  transform-box: fill-box;
+  transform-origin: 10% 10%;
+  animation: mur-bubble 4000ms ease-in-out infinite;
+}
+
+/* Stage IV's new idle: the peel flutters once a minute. */
+.mur[data-motion="full"][data-loops][data-stage="4"][data-state="idle"]
+  .mur-layer {
+  animation: mur-flutter 60s ease-in-out infinite;
+}
+
+@keyframes mur-flutter {
+  0%,
+  97%,
+  100% {
+    transform: none;
+  }
+  98% {
+    transform: rotate(-3deg);
+  }
+  99% {
+    transform: rotate(2deg);
+  }
+}
+@keyframes mur-rise {
+  from {
+    transform: translateY(25.6%);
+    opacity: 0;
+  }
+}
+@keyframes mur-hop {
+  0% {
+    transform: scale(1.05, 0.93);
+  }
+  18% {
+    transform: translateY(-12%) scale(0.9, 1.14);
+  }
+  64% {
+    transform: scale(1.02, 0.97);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes mur-hops {
+  0% {
+    transform: scale(1.08, 0.9);
+  }
+  9% {
+    transform: translateY(-14%) scale(0.97, 1.06);
+  }
+  30% {
+    transform: scale(1.06, 0.92);
+  }
+  42% {
+    transform: translateY(-9%) scale(0.98, 1.04);
+  }
+  62% {
+    transform: scale(1.04, 0.95);
+  }
+  74% {
+    transform: translateY(-5%);
+  }
+  92% {
+    transform: scale(1, 0.97);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes mur-shake {
+  25% {
+    transform: translateX(2.5%);
+  }
+  50% {
+    transform: translateX(-2.5%);
+  }
+  75% {
+    transform: translateX(2.5%);
+  }
+}
+@keyframes mur-fall {
+  from {
+    transform: translateY(-18px);
+    opacity: 0;
+  }
+}
+@keyframes mur-breathe {
+  to {
+    transform: scale(var(--companion-breath-scale));
+  }
+}
+@keyframes mur-blink {
+  0%,
+  94%,
+  100% {
+    transform: scaleY(1);
+  }
+  97% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes mur-scan {
+  from {
+    transform: translateX(-9px);
+  }
+}
+@keyframes mur-bubble {
+  0%,
+  100% {
+    transform: scale(0.2);
+  }
+  60% {
+    transform: scale(1);
+  }
+}

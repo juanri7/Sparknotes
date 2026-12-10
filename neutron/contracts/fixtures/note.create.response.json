@@ -1,0 +1,12 @@
+{
+  "ok": true,
+  "value": {
+    "body": "oat milk, eggs, sourdough",
+    "createdAt": "2026-09-29T12:00:00.000Z",
+    "id": "01N8NVQRWG03W400K0YRW0PTWJ",
+    "rev": 1,
+    "tags": ["errands"],
+    "title": "Buy milk",
+    "updatedAt": "2026-09-29T12:00:00.000Z"
+  }
+}

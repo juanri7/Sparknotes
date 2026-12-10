@@ -1,0 +1,36 @@
+{
+  "dependencies": {
+    "@neutron/contracts": "workspace:*",
+    "@neutron/core": "workspace:*",
+    "@neutron/ports": "workspace:*",
+    "@neutron/ui-companion": "workspace:*",
+    "@neutron/ui-motion": "workspace:*",
+    "@neutron/ui-tokens": "workspace:*",
+    "@tanstack/react-virtual": "3.14.13",
+    "@tiptap/core": "3.35.1",
+    "@tiptap/extension-code": "3.35.1",
+    "@tiptap/extension-link": "3.35.1",
+    "@tiptap/extension-list": "3.35.1",
+    "@tiptap/extension-mention": "3.35.1",
+    "@tiptap/pm": "3.35.1",
+    "@tiptap/react": "3.35.1",
+    "@tiptap/starter-kit": "3.35.1",
+    "@tiptap/suggestion": "3.35.1"
+  },
+  "description": "Neutron main window UI (S2–S18 views; router allowed here only)",
+  "exports": {
+    ".": "./src/index.tsx",
+    "./shell": "./src/shell/index.ts"
+  },
+  "main": "./src/index.tsx",
+  "name": "@neutron/ui-main",
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "types": "./src/index.tsx",
+  "version": "0.1.0"
+}

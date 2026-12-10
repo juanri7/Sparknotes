@@ -1,0 +1,467 @@
+/*
+ * The capture window, Gallery skin (DESIGN.md > Capture window and Save
+ * moment, Gallery; EXPERIENCE.md > Save moments). Needs
+ * @neutron/ui-tokens/gallery.css. --u is 1px at text step M and scales with
+ * the step, as the window itself does. Only transform and opacity animate.
+ */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+html {
+  background: var(--surface-1);
+}
+
+body {
+  overflow: hidden;
+}
+
+.capture {
+  --u: calc(var(--text-moment) / 104);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--surface-1);
+  color: var(--ink);
+  font-family: var(--font-ui);
+}
+
+/* ---- Typing ------------------------------------------------------------- */
+.capture-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: calc(var(--u) * 24);
+  padding: calc(var(--u) * 26) calc(var(--u) * 28);
+}
+
+.capture-field {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  color: var(--ink);
+  font: var(--type-capture);
+  letter-spacing: var(--tracking-capture);
+  caret-color: var(--accent);
+  overflow-y: auto;
+}
+
+.capture-field::placeholder {
+  color: var(--ink-muted);
+  opacity: 1;
+}
+
+/* Under the moment the cleared field keeps focus and input, unseen. */
+.capture[data-phase="moment"] .capture-field {
+  caret-color: transparent;
+}
+
+.capture-footer,
+.moment-footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 20);
+  height: calc(var(--u) * 40);
+  padding: 0 calc(var(--u) * 28);
+  border-top: 1px solid var(--line);
+  font: 600 max(var(--text-floor), var(--text-row-preview)) / 1 var(--font-ui);
+  white-space: nowrap;
+}
+
+.capture-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 8);
+}
+
+.capture-hint kbd {
+  padding: calc(var(--u) * 3) calc(var(--u) * 6);
+  background: var(--ink);
+  color: var(--surface-1);
+  font: var(--type-keycap);
+}
+
+.capture-dest {
+  margin-left: auto;
+  color: var(--ink-muted);
+}
+
+/* Save failure: a type-led banner where the hints were. */
+.capture-banner {
+  gap: calc(var(--u) * 12);
+  padding-left: calc(var(--u) * 24);
+  background: var(--surface-2);
+  border-left: 4px solid var(--ink);
+}
+
+.capture-banner button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: var(--type-button);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.capture-banner button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Dismiss-with-text prompt: single-line flat monochrome Gallery footer. */
+.capture-ask {
+  gap: calc(var(--u) * 12);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.capture-ask-prompt {
+  color: var(--ink);
+}
+
+.capture-ask-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 10);
+}
+
+.capture-ask-sep {
+  color: var(--ink-muted);
+}
+
+.capture-ask-action {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 6);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.capture-ask-action kbd {
+  padding: calc(var(--u) * 3) calc(var(--u) * 6);
+  background: var(--ink);
+  color: var(--surface-1);
+  font: var(--type-keycap);
+}
+
+.capture-ask-action:hover span {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.capture-ask-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.capture-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- The "Saved." moment ------------------------------------------------ */
+/* An opaque wall over the typing view; only its content fades out. */
+.capture-moment {
+  --moment-launch-delay: calc(var(--motion-save-hold-until) - 80ms);
+  --moment-launch-duration: calc(var(--motion-save-fade-out) + 80ms);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--surface-1);
+  pointer-events: none;
+}
+
+.moment-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  animation: moment-out var(--motion-save-fade-out) linear
+    var(--motion-save-hold-until) forwards;
+}
+
+.moment-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 calc(var(--u) * 28);
+}
+
+.moment-line {
+  font: var(--type-moment);
+  letter-spacing: var(--tracking-moment);
+  white-space: nowrap;
+}
+
+/* 0-120 ms: the word cuts in. A hard edge, not a fade. */
+.moment-word {
+  display: inline-block;
+  animation: moment-cut var(--motion-save-cut-in) cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+/*
+ * Mur is the full stop: 12px after the d, its disc 5px below the baseline.
+ * The box is the art's 172-unit square (the disc is 108 of it), so the
+ * margins are the step-M px over the 104px word, minus the box's padding.
+ */
+.moment-stop {
+  position: relative;
+  display: inline-block;
+  margin: 0 0 -0.1094em 0.0335em;
+  vertical-align: baseline;
+  /* 120-340 ms: drops in on the settle spring. */
+  animation: moment-drop var(--motion-save-drop) cubic-bezier(0.2, 0.9, 0.3, 1)
+    var(--motion-save-cut-in) both;
+}
+
+@supports (animation-timing-function: linear(0, 1)) {
+  .moment-stop {
+    animation-timing-function: var(--moment-settle);
+  }
+}
+
+.moment-stop > .mur {
+  display: block;
+}
+
+/* Three ink ticks burst on the landing. */
+.moment-ticks {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+  animation: moment-appear 0s
+    calc(var(--motion-save-cut-in) + var(--motion-save-drop)) both;
+}
+
+.moment-footer > * {
+  animation: moment-appear 0s var(--motion-save-cut-in) both;
+}
+
+.moment-serial {
+  color: var(--ink-muted);
+  font: var(--type-label-mono);
+}
+
+.moment-footer .capture-hint {
+  margin-left: auto;
+}
+
+/*
+ * OQ-17 (Locked Option 1): compact Gallery launch token with miniature Mur dot,
+ * accelerating cleanly toward the OS tray corner inside the capture window
+ * using GPU-composited transform and opacity only.
+ */
+.moment-launch {
+  position: absolute;
+  right: calc(var(--u) * 20);
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 6);
+  padding: calc(var(--u) * 5) calc(var(--u) * 8);
+  border-radius: var(--radius-s);
+  background: var(--ink);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.moment-launch[data-tray-corner="top-right"] {
+  top: calc(var(--u) * 14);
+  animation: moment-launch-top-right var(--moment-launch-duration)
+    cubic-bezier(0.4, 0, 1, 1) var(--moment-launch-delay) both;
+}
+
+.moment-launch[data-tray-corner="bottom-right"] {
+  bottom: calc(var(--u) * 14);
+  animation: moment-launch-bottom-right var(--moment-launch-duration)
+    cubic-bezier(0.4, 0, 1, 1) var(--moment-launch-delay) both;
+}
+
+.moment-launch-dot {
+  flex: none;
+  width: calc(var(--u) * 8);
+  height: calc(var(--u) * 8);
+  border-radius: var(--radius-full);
+  background: var(--mur-body);
+  box-shadow: 0 0 0 calc(var(--u) * 1.5) var(--surface-1);
+}
+
+.moment-launch-bar {
+  flex: none;
+  width: calc(var(--u) * 20);
+  height: calc(var(--u) * 2);
+  background: var(--surface-1);
+}
+
+@keyframes moment-cut {
+  from {
+    transform: translateY(14%);
+  }
+}
+
+@keyframes moment-drop {
+  from {
+    transform: translateY(-90%);
+    opacity: 0;
+  }
+}
+
+@keyframes moment-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes moment-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes moment-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes moment-launch-top-right {
+  0% {
+    transform: translate3d(calc(var(--u) * -96), calc(var(--u) * 44), 0)
+      scale(0.92);
+    opacity: 0;
+  }
+  20% {
+    transform: translate3d(calc(var(--u) * -72), calc(var(--u) * 32), 0)
+      scale(1);
+    opacity: 1;
+  }
+  80% {
+    transform: translate3d(calc(var(--u) * 28), calc(var(--u) * -18), 0)
+      scale(0.84);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(calc(var(--u) * 64), calc(var(--u) * -36), 0)
+      scale(0.68);
+    opacity: 0;
+  }
+}
+
+@keyframes moment-launch-bottom-right {
+  0% {
+    transform: translate3d(calc(var(--u) * -96), calc(var(--u) * -44), 0)
+      scale(0.92);
+    opacity: 0;
+  }
+  20% {
+    transform: translate3d(calc(var(--u) * -72), calc(var(--u) * -32), 0)
+      scale(1);
+    opacity: 1;
+  }
+  80% {
+    transform: translate3d(calc(var(--u) * 28), calc(var(--u) * 18), 0)
+      scale(0.84);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(calc(var(--u) * 64), calc(var(--u) * 36), 0)
+      scale(0.68);
+    opacity: 0;
+  }
+}
+
+/* Reduced motion, 760 ms: fade in, hold, fade out. Mur is already the stop. */
+.capture[data-reduced] .moment-word,
+.capture[data-reduced] .moment-stop,
+.capture[data-reduced] .moment-ticks,
+.capture[data-reduced] .moment-footer > * {
+  animation: none;
+}
+
+.capture[data-reduced] .moment-launch {
+  display: none;
+  animation: none;
+}
+
+.capture[data-reduced] .moment-content {
+  animation:
+    moment-in var(--motion-save-reduced-fade-in) linear both,
+    moment-out var(--motion-save-reduced-fade-out) linear
+      calc(var(--motion-save-reduced-fade-in) + var(--motion-save-reduced-hold))
+      forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moment-launch {
+    display: none;
+    animation: none;
+  }
+}
+
+/*
+ * Pasted images wait as compact chips above the footer: a square thumbnail
+ * on a hairline, and a Remove button. Flat, square, no shadow.
+ */
+.capture-chips {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0 var(--space-6) var(--space-2);
+  list-style: none;
+}
+.capture-chip {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.capture-chip img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.capture-chip-remove {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: var(--surface-0);
+  color: var(--ink-on-dark);
+  font: 600 12px/16px var(--font-ui);
+  cursor: pointer;
+}
+.capture-chip-remove:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

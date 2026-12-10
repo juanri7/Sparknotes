@@ -1,0 +1,326 @@
+/*
+ * The settings panes, in the
+ * Gallery (DESIGN.md Components: settings rows, toggles, buttons, fields,
+ * banner, list rows, focus marker). Tokens only, from gallery.css. Square
+ * corners, flat depth (tone, rules and inversion, never shadow or blur), and
+ * red only on Mur and the focus marker. It follows `AppearancePane`'s look:
+ * a section title, one muted line of help, then the controls.
+ *
+ * Loaded by the components that use it, after `shell.css`, so it can lean on
+ * the shell's own classes (`shell-link`, `shell-button-primary`, `shell-keycap`,
+ * `shell-status-label`, `shell-section-title`, `shell-help`, `shell-banner`).
+ * Nothing here uses the old `neutron-*` classes.
+ */
+
+/* ---- a pane, its sections, its rows ------------------------------------------ */
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  max-width: 760px;
+}
+.pane-section > .shell-help {
+  max-width: var(--text-measure);
+}
+.pane-section .shell-banner {
+  margin-top: var(--space-4);
+}
+
+/* The 2px ink rule opens a group of rows; a 1px line (a background, so it adds
+   no height) separates them. */
+.pane-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: var(--rule-w) solid var(--rule);
+}
+.pane-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-6);
+  padding: var(--space-4) 0;
+  background: linear-gradient(var(--line), var(--line)) bottom / 100% 1px
+    no-repeat;
+}
+.pane-row-main {
+  min-width: 0;
+}
+.pane-label {
+  font: var(--type-row-title);
+  letter-spacing: var(--tracking-row-title);
+}
+.pane-desc {
+  max-width: var(--text-measure);
+  margin: 2px 0 0;
+  color: var(--ink-muted);
+  font: var(--type-row-preview);
+}
+.pane-desc .shell-keycap {
+  vertical-align: middle;
+}
+.pane-mono {
+  font: var(--type-label-mono);
+}
+.pane-note {
+  max-width: var(--text-measure);
+  margin: var(--space-3) 0 0;
+  color: var(--ink-muted);
+  font: var(--type-row-preview);
+}
+.pane-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-4) var(--space-6);
+}
+.pane-spacer {
+  flex: 1;
+}
+.pane-details {
+  margin-top: var(--space-1);
+  color: var(--ink-muted);
+  font: var(--type-row-preview);
+}
+.pane-details code {
+  display: block;
+  margin-top: var(--space-1);
+  font: var(--type-label-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Links and buttons that have nothing to do rest in muted type, never red. */
+.pane .shell-link:disabled {
+  color: var(--ink-muted);
+  text-decoration: none;
+  cursor: default;
+}
+.pane .shell-button-primary:disabled {
+  background: var(--ink-muted);
+  cursor: default;
+}
+
+/* ---- switch -------------------------------------------------------------------- */
+
+.pane-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0;
+  background: none;
+  border: 0;
+}
+.pane-switch:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.pane-switch-track {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 24px;
+  background: var(--surface-2);
+  border: var(--rule-field-w) solid var(--rule-field);
+}
+.pane-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  background: var(--ink);
+  transition: transform var(--motion-spring-snap) ease-out;
+}
+.pane-switch[aria-checked="true"] .pane-switch-track {
+  background: var(--ink);
+}
+.pane-switch[aria-checked="true"] .pane-switch-thumb {
+  background: var(--surface-1);
+  transform: translateX(20px);
+}
+.pane-switch-state {
+  min-width: 24px;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .pane-switch-thumb {
+    transition: none;
+  }
+}
+:root[data-motion="reduced"] .pane-switch-thumb {
+  transition: none;
+}
+
+/* ---- fields: a 2px underline, no box; the underline turns cadmium on focus ---------- */
+
+.pane-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+  border-bottom: var(--rule-field-w) solid var(--rule-field);
+}
+.pane-field:focus-within {
+  border-bottom-color: var(--accent);
+}
+.pane-field input,
+.pane-field textarea {
+  flex: 1;
+  min-width: 0;
+  height: var(--layout-search-h);
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+  caret-color: var(--accent);
+  font: var(--type-body);
+}
+.pane-field input::placeholder,
+.pane-field textarea::placeholder {
+  color: var(--ink-muted);
+  opacity: 1;
+}
+.pane-field input:focus-visible,
+.pane-field textarea:focus-visible {
+  outline: none;
+}
+.pane-field input:disabled {
+  color: var(--ink-muted);
+}
+
+.pane-labelled {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.pane-flabel {
+  font: var(--type-row-preview);
+  font-weight: 700;
+}
+
+.pane-keyfield {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-6);
+  min-width: 0;
+}
+.pane-keyfield .pane-field {
+  flex: 1 1 260px;
+}
+
+/* ---- inline confirm -------------------------------------------------------------- */
+
+.pane-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: var(--space-1) var(--space-4);
+  font: var(--type-button);
+}
+
+/* ---- progress: a flat bar on the plinth tone ---------------------------------------- */
+
+.pane-bar {
+  appearance: none;
+  display: block;
+  width: min(100%, 360px);
+  height: 8px;
+  margin-top: var(--space-2);
+  border: 0;
+  background: var(--line);
+  color: var(--ink);
+}
+.pane-bar::-webkit-progress-bar {
+  background: var(--line);
+}
+.pane-bar::-webkit-progress-value {
+  background: var(--ink);
+}
+.pane-bar::-moz-progress-bar {
+  background: var(--ink);
+}
+
+.pane-actions-start {
+  justify-content: flex-start;
+}
+
+/* ---- Settings > Shortcuts ------------------------------------------------------------------- */
+
+/* The recorder is a field: the binding as keycaps over a 2px ink underline.
+   Recording turns the underline cadmium (the focus marker, 4px in a field). */
+.pane-recorder {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 200px;
+  min-height: var(--layout-button-h);
+  padding: 0 var(--space-1) var(--space-1);
+  background: none;
+  border: 0;
+  border-bottom: var(--rule-field-w) solid var(--rule-field);
+  color: var(--ink);
+  font: var(--type-button);
+  text-align: left;
+}
+.pane-recorder:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.pane-recorder.is-recording {
+  border-bottom: 4px solid var(--accent);
+  padding-bottom: 1px;
+}
+.pane-recorder-hint {
+  font-weight: 700;
+}
+.pane-recorder-esc {
+  margin-left: auto;
+  color: var(--ink-muted);
+  font: var(--type-label-mono);
+}
+
+/* ---- Settings > Data and storage ---------------------------------------------------------------- */
+
+.pane-trash-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-6);
+  margin-bottom: var(--space-3);
+}
+.pane-trash-count {
+  color: var(--ink-muted);
+}
+
+.pane-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: min(100%, 560px);
+}
+.pane-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  font: var(--type-row-title);
+}
+.pane-result code {
+  color: var(--ink-muted);
+  font: var(--type-label-mono);
+  overflow-wrap: anywhere;
+}
+.pane code,
+.pane-section code {
+  font: var(--type-label-mono);
+}
+
+.pane-desc .shell-keycap + .shell-keycap {
+  margin-left: 4px;
+}

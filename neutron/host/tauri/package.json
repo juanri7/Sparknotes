@@ -1,0 +1,14 @@
+{
+  "description": "Neutron Tauri host wrapper (Tauri CLI)",
+  "devDependencies": {
+    "@tauri-apps/cli": "2.11.5"
+  },
+  "name": "@neutron/host-tauri",
+  "private": true,
+  "scripts": {
+    "build": "tauri build",
+    "dev": "tauri dev",
+    "tauri": "tauri"
+  },
+  "version": "0.1.0"
+}

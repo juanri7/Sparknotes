@@ -1,0 +1,10 @@
+{
+  "at": "2026-09-29T12:00:01.000Z",
+  "name": "note.changed",
+  "payload": {
+    "change": "updated",
+    "noteId": "01N8NVQRWG03W400K0YRW0PTWJ",
+    "rev": 2
+  },
+  "v": 1
+}

@@ -1,0 +1,13 @@
+{
+  "capture": {
+    "files": ["assets/capture-Cs2oakhP.js", "assets/tokens-CuZaYY6M.js"],
+    "rawKB": 237.7,
+    "gzipKB": 73.5,
+    "routerLeak": false
+  },
+  "main": {
+    "files": ["assets/main-DfhHYHY1.js", "assets/tokens-CuZaYY6M.js"],
+    "rawKB": 219.2,
+    "gzipKB": 68.2
+  }
+}

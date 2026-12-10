@@ -1,0 +1,16 @@
+{
+  "dependencies": {
+    "@neutron/contracts": "workspace:*"
+  },
+  "description": "Neutron port interfaces: NoteRepo, SecretStore, AgentRunner, HttpClient, HotkeyService, TrayService, WindowHost, LegacySource, Updater, Clock (AD-2)",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "main": "./src/index.ts",
+  "name": "@neutron/ports",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "types": "./src/index.ts",
+  "version": "0.1.0"
+}

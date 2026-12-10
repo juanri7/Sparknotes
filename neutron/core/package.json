@@ -1,0 +1,16 @@
+{
+  "dependencies": {
+    "@neutron/contracts": "workspace:*"
+  },
+  "description": "Neutron pure domain logic: notes, proposals, diff, rebase, apply (AD-2 — no I/O, no DOM, no Node)",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "main": "./src/index.ts",
+  "name": "@neutron/core",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "types": "./src/index.ts",
+  "version": "0.1.0"
+}

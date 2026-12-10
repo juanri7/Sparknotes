@@ -1,0 +1,203 @@
+name: Release
+
+# A `v*` tag builds, signs and ships a release: the installers go to a GitHub
+# Release, and the update feed (`stable.json` plus the installers) goes to
+# this repo's GitHub Pages site, where installed copies of Spark look for
+# updates. A manual run only builds and signs (a dry run).
+#
+# Setup and keys: neutron/host/tauri/UPDATE-RELEASE-RUNBOOK.md.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Spark fetches updates from here and follows no redirects, so the feed and
+  # the installers are both served from Pages: Release download links
+  # redirect to another host.
+  FEED_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+
+jobs:
+  build:
+    name: build + sign (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: aarch64-apple-darwin
+            platform_key: darwin-aarch64
+            bundle_dir: dmg
+            bundle_ext: dmg
+            bundles: dmg
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            platform_key: windows-x86_64
+            bundle_dir: nsis
+            bundle_ext: exe
+            bundles: nsis
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: neutron
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches the app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          app=$(node -p "require('./host/tauri/src-tauri/tauri.conf.json').version")
+          if [ "v$app" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match version $app in tauri.conf.json"
+            exit 1
+          fi
+
+      - name: Check the update keys are set
+        env:
+          PUBLIC_KEY: ${{ secrets.NEUTRON_UPDATE_PUBLIC_KEY }}
+          SECRET_KEY: ${{ secrets.NEUTRON_MINISIGN_SECRET_KEY }}
+        run: |
+          if [ -z "$PUBLIC_KEY" ] || [ -z "$SECRET_KEY" ]; then
+            echo "::error::Set NEUTRON_UPDATE_PUBLIC_KEY and NEUTRON_MINISIGN_SECRET_KEY first. See neutron/host/tauri/UPDATE-RELEASE-RUNBOOK.md"
+            exit 1
+          fi
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.6
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: neutron/pnpm-lock.yaml
+
+      - name: Setup Rust
+        # This action ignores rust-toolchain.toml, so the rev names the same
+        # version as /rust-toolchain.toml. Bump both together.
+        uses: dtolnay/rust-toolchain@1.98.1
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: neutron -> target
+
+      - name: Install JS deps
+        run: pnpm install --frozen-lockfile
+
+      - name: Build UI
+        run: pnpm --filter @neutron/ui build
+
+      - name: Build Tauri bundle
+        uses: tauri-apps/tauri-action@v0
+        with:
+          projectPath: neutron/host/tauri
+          # `--bundles` overrides tauri.conf.json's bundle.targets so each
+          # job builds only its own platform's installer.
+          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+        env:
+          # Baked into the app: the key updates must be signed with, and
+          # where to look for them. Spark's own updater does this; the Tauri
+          # updater plugin is off, so no TAURI_SIGNING_* keys.
+          NEUTRON_UPDATE_PUBLIC_KEY: ${{ secrets.NEUTRON_UPDATE_PUBLIC_KEY }}
+          NEUTRON_UPDATE_FEED_ORIGIN: ${{ env.FEED_URL }}
+          NEUTRON_UPDATE_CHANNEL: stable
+
+      - name: Locate bundle
+        id: bundle
+        run: |
+          file=$(ls target/${{ matrix.target }}/release/bundle/${{ matrix.bundle_dir }}/*.${{ matrix.bundle_ext }} | head -1)
+          test -n "$file"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+
+      - name: Sign for the update feed
+        env:
+          SECRET_KEY: ${{ secrets.NEUTRON_MINISIGN_SECRET_KEY }}
+        run: |
+          version=$(node -p "require('./host/tauri/src-tauri/tauri.conf.json').version")
+          key="$RUNNER_TEMP/update-secret.key"
+          printf '%s\n' "$SECRET_KEY" > "$key"
+          cargo xtask sign-update-artifact "$key" "${{ steps.bundle.outputs.file }}" \
+            "$version" "${{ matrix.platform_key }}" > "${{ steps.bundle.outputs.file }}.minisig"
+          rm -f "$key"
+
+      - name: Upload signed bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform_key }}
+          # Same folder, so the artifact holds just these two files.
+          path: |
+            neutron/${{ steps.bundle.outputs.file }}
+            neutron/${{ steps.bundle.outputs.file }}.minisig
+
+  publish:
+    name: release + update feed
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download signed bundles
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: Build the update feed
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          mac=$(ls dist/darwin-aarch64/*.dmg)
+          win=$(ls dist/windows-x86_64/*.exe)
+          mkdir -p "site/$version"
+          cp "$mac" "$win" "site/$version/"
+          node neutron/scripts/make-feed-manifest.mjs \
+            --version "$version" \
+            --notes "Spark $version" \
+            --base-url "$FEED_URL/$version" \
+            --platform darwin-aarch64 --file "$mac" --sig-file "$mac.minisig" \
+            --platform windows-x86_64 --file "$win" --sig-file "$win.minisig" \
+            --out site/stable.json
+          cat site/stable.json
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Publish the update feed
+        id: deploy
+        uses: actions/deploy-pages@v4
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/darwin-aarch64/*.dmg
+            dist/windows-x86_64/*.exe
+          body: |
+            Spark ${{ github.ref_name }}.
+
+            Download the `.dmg` for macOS (Apple silicon) or the `.exe` for Windows (x64). The installers aren't code-signed yet, so macOS and Windows will warn you the first time: the README says how to open it anyway.
+
+            Already have Spark? It finds this update on its own: Settings → General.

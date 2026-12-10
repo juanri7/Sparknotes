@@ -1,0 +1,18 @@
+[package]
+name = "xtask"
+version = "0.1.0"
+edition = "2021"
+description = "Neutron build tasks: typed IPC contract codegen (Task 5, AD-4)"
+
+[[bin]]
+name = "xtask"
+path = "src/main.rs"
+
+[dependencies]
+# typify 0.8.x (latest stable 2026-09-29; the 0.10 alpha is NOT used).
+typify = "0.8"
+schemars = "0.8"
+serde_json = "1"
+# minisign for the signed update feed (task 17, CAP-18): key generation and
+# artifact signing. Same crate the host driver verifies with.
+minisign = "0.10"

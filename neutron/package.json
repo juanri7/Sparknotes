@@ -1,0 +1,35 @@
+{
+  "description": "Neutron desktop rebuild \u2014 Tauri 2 monorepo root",
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "dependency-cruiser": "^16.8.0",
+    "eslint": "^9.0.0",
+    "prettier": "^3.0.0",
+    "typescript": "^5.6.0",
+    "typescript-eslint": "^8.0.0",
+    "vitest": "^3.0.0",
+    "@eslint/js": "^9.0.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "name": "@neutron/root",
+  "packageManager": "pnpm@10.34.6",
+  "private": true,
+  "scripts": {
+    "build": "pnpm --filter @neutron/ui build",
+    "check": "pnpm typecheck && pnpm lint && pnpm lint:boundaries:selftest && pnpm test && pnpm format:check",
+    "format:check": "prettier --check \"**/*.{ts,tsx,json,md}\" --ignore-path ../.gitignore --ignore-path .prettierignore",
+    "lint": "eslint . && pnpm lint:boundaries",
+    "lint:boundaries": "depcruise --config .dependency-cruiser.cjs --exclude \"__fixtures__|dist|node_modules\" .",
+    "lint:boundaries:selftest": "vitest run --config vitest.boundaries.config.ts",
+    "rust:clippy": "cargo clippy --manifest-path host/tauri/src-tauri/Cargo.toml --all-targets -- -D warnings",
+    "rust:fmt": "cargo fmt --check --manifest-path host/tauri/src-tauri/Cargo.toml",
+    "rust:test": "cargo test --manifest-path host/tauri/src-tauri/Cargo.toml",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.pure.json --noEmit && tsc -p tsconfig.json --noEmit",
+    "bench": "python3 ../bench/bench.py",
+    "gen:contracts-schema": "tsc -p contracts/tsconfig.schema.json && node scripts/export-schema.mjs"
+  },
+  "version": "0.1.0"
+}

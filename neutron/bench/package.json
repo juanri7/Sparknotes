@@ -1,0 +1,12 @@
+{
+  "description": "Neutron bench tooling: bundle-size reporting and budgets",
+  "exports": {
+    "./bundle-size": "./src/bundle-size.mjs"
+  },
+  "name": "@neutron/bench",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}

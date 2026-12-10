@@ -1,0 +1,319 @@
+# Neutron typed IPC command permissions (task 7.2, AD-4).
+#
+# Tauri 2 is deny-by-default: every `#[tauri::command]` in `dispatcher.rs`
+# needs an explicit grant, or the frontend gets "not allowed" at runtime.
+# App permissions are TOML-only and referenced BARE (no plugin prefix) in
+# `capabilities/*.json`.
+#
+# Naming: contract command `note.create` is served by the Tauri command
+# `note_create` (dots are not valid in Rust idents; the mapping is applied
+# by `toHandlerName` in `@neutron/contracts` / `ui/src/ipc.ts`).
+#
+# The ACL IS enforced: tauri-build scans this directory, so the runtime
+# rejects any app command a window's capability does not grant. A handler
+# registered in `main.rs` but missing here is unreachable ("not allowed by
+# ACL"); `ui/src/ipc-grants.test.ts` fails when a window's UI invokes a
+# command that is not granted to it.
+#
+# Least privilege per window:
+# - capture (F2 hot path): save/dismiss/tuck, the tray blink, platform,
+#   read settings (appearance), bench marker. Never credentials, providers
+#   or updates.
+# - main: the full foundation set.
+
+[[permission]]
+identifier = "allow-note-create"
+description = "Allow the note_create command (note.create)."
+commands.allow = ["note_create"]
+
+[[permission]]
+identifier = "allow-note-get"
+description = "Allow the note_get command (note.get)."
+commands.allow = ["note_get"]
+
+[[permission]]
+identifier = "allow-note-list"
+description = "Allow the note_list command (note.list)."
+commands.allow = ["note_list"]
+
+[[permission]]
+identifier = "allow-note-update"
+description = "Allow the note_update command (note.update)."
+commands.allow = ["note_update"]
+
+[[permission]]
+identifier = "allow-note-set-color"
+description = "Allow the note_set_color command (note.set_color). Main window only."
+commands.allow = ["note_set_color"]
+
+[[permission]]
+identifier = "allow-note-delete"
+description = "Allow the note_delete command (note.delete)."
+commands.allow = ["note_delete"]
+
+[[permission]]
+identifier = "allow-note-restore"
+description = "Allow the note_restore command (note.restore). Main window only."
+commands.allow = ["note_restore"]
+
+[[permission]]
+identifier = "allow-note-list-deleted"
+description = "Allow the note_list_deleted command (note.list_deleted). Main window only."
+commands.allow = ["note_list_deleted"]
+
+[[permission]]
+identifier = "allow-note-purge"
+description = "Allow the note_purge command (note.purge). Main window only."
+commands.allow = ["note_purge"]
+
+[[permission]]
+identifier = "allow-note-count"
+description = "Allow the note_count command (note.count). Main window only."
+commands.allow = ["note_count"]
+
+[[permission]]
+identifier = "allow-note-search"
+description = "Allow the note_search command (note.search). Main window only."
+commands.allow = ["note_search"]
+
+[[permission]]
+identifier = "allow-capture-stats"
+description = "Allow the capture_stats command (capture.stats). Main window only."
+commands.allow = ["capture_stats"]
+
+[[permission]]
+identifier = "allow-attachment-put"
+description = "Allow the attachment_put command (attachment.put). Main window only."
+commands.allow = ["attachment_put"]
+
+[[permission]]
+identifier = "allow-attachment-list"
+description = "Allow the attachment_list command (attachment.list). Main window only."
+commands.allow = ["attachment_list"]
+
+[[permission]]
+identifier = "allow-attachment-delete"
+description = "Allow the attachment_delete command (attachment.delete). Main window only."
+commands.allow = ["attachment_delete"]
+
+[[permission]]
+identifier = "allow-relations-suggest"
+description = "Allow the relations_suggest command (relations.suggest). Main window only."
+commands.allow = ["relations_suggest"]
+
+[[permission]]
+identifier = "allow-relations-query"
+description = "Allow the relations_query command (relations.query). Main window only."
+commands.allow = ["relations_query"]
+
+[[permission]]
+identifier = "allow-capture-save"
+description = "Allow the capture_save command (capture.save). Capture window only."
+commands.allow = ["capture_save"]
+
+[[permission]]
+identifier = "allow-capture-dismiss"
+description = "Allow the capture_dismiss command (capture.dismiss). Capture window only."
+commands.allow = ["capture_dismiss"]
+
+[[permission]]
+identifier = "allow-capture-tuck"
+description = "Allow the capture_tuck command (capture.tuck). Capture window only."
+commands.allow = ["capture_tuck"]
+
+[[permission]]
+identifier = "allow-capture-summon"
+description = "Allow the capture_summon command (capture.summon). Main window only."
+commands.allow = ["capture_summon"]
+
+[[permission]]
+identifier = "allow-tray-blink"
+description = "Allow the tray_blink command (tray.blink, H4). Capture window: the save moment's fade."
+commands.allow = ["tray_blink"]
+
+[[permission]]
+identifier = "allow-main-pin"
+description = "Allow the main_pin command (main.pin). Main window only: onboarding keeps Open Spark from hiding it."
+commands.allow = ["main_pin"]
+
+[[permission]]
+identifier = "allow-settings-get"
+description = "Allow the settings_get command (settings.get)."
+commands.allow = ["settings_get"]
+
+[[permission]]
+identifier = "allow-settings-update"
+description = "Allow the settings_update command (settings.update)."
+commands.allow = ["settings_update"]
+
+[[permission]]
+identifier = "allow-hotkey-rebind"
+description = "Allow the hotkey_rebind command (hotkey.rebind)."
+commands.allow = ["hotkey_rebind"]
+
+[[permission]]
+identifier = "allow-app-platform"
+description = "Allow the app_platform command (app.platform, AD-13)."
+commands.allow = ["app_platform"]
+
+# Task 16 (CAP-13, S17): system integration surface. Main window ONLY —
+# the capture window never touches autostart or OS settings links.
+[[permission]]
+identifier = "allow-autostart-set"
+description = "Allow the autostart_set command (autostart.set). Main window only."
+commands.allow = ["autostart_set"]
+
+[[permission]]
+identifier = "allow-autostart-status"
+description = "Allow the autostart_status command (autostart.status). Main window only."
+commands.allow = ["autostart_status"]
+
+[[permission]]
+identifier = "allow-system-open-settings"
+description = "Allow the system_open_settings command (system.open_settings). Main window only."
+commands.allow = ["system_open_settings"]
+
+# N4 / H20 (S17): macOS Accessibility permission status + clean app restart.
+# Main window ONLY — the capture window never queries permissions or restarts.
+[[permission]]
+identifier = "allow-system-accessibility-status"
+description = "Allow the system_accessibility_status command (system.accessibility_status). Main window only."
+commands.allow = ["system_accessibility_status"]
+
+[[permission]]
+identifier = "allow-system-restart"
+description = "Allow the system_restart command (system.restart). Main window only."
+commands.allow = ["system_restart"]
+
+# Task 17 (CAP-18): signed-feed updater + in-app uninstall. Main window
+# ONLY — the capture window never touches updates or uninstall.
+[[permission]]
+identifier = "allow-update-check"
+description = "Allow the update_check command (update.check). Main window only."
+commands.allow = ["update_check"]
+
+[[permission]]
+identifier = "allow-update-download"
+description = "Allow the update_download command (update.download). Main window only."
+commands.allow = ["update_download"]
+
+[[permission]]
+identifier = "allow-update-status"
+description = "Allow the update_status command (update.status). Main window only."
+commands.allow = ["update_status"]
+
+[[permission]]
+identifier = "allow-update-hold"
+description = "Allow the update_hold command (update.hold). Main window only."
+commands.allow = ["update_hold"]
+
+[[permission]]
+identifier = "allow-update-unhold"
+description = "Allow the update_unhold command (update.unhold). Main window only."
+commands.allow = ["update_unhold"]
+
+[[permission]]
+identifier = "allow-update-apply"
+description = "Allow the update_apply command (update.apply). Main window only."
+commands.allow = ["update_apply"]
+
+[[permission]]
+identifier = "allow-update-defer"
+description = "Allow the update_defer command (update.defer). Main window only."
+commands.allow = ["update_defer"]
+
+[[permission]]
+identifier = "allow-update-rollback"
+description = "Allow the update_rollback command (update.rollback). Main window only."
+commands.allow = ["update_rollback"]
+
+[[permission]]
+identifier = "allow-system-uninstall"
+description = "Allow the system_uninstall command (system.uninstall). Main window only."
+commands.allow = ["system_uninstall"]
+
+[[permission]]
+identifier = "allow-export-run"
+description = "Allow the export_run command (export.run). Main window only."
+commands.allow = ["export_run"]
+
+# Task 18 (slice acceptance): raw bench marker commands. Deliberately
+# outside the typed Neutron IPC contract — bench is observability, not
+# product surface. The host no-ops unless `--bench-markers` /
+# `NEUTRON_BENCH_MARKERS` is set, so granting them is harmless in
+# production; without the grant the F2/frames probes would silently
+# collect no UI markers (Tauri 2 is deny-by-default).
+
+[[permission]]
+identifier = "allow-bench-marker"
+description = "Allow the bench_marker command (UI timing marker). Capture + main windows."
+commands.allow = ["bench_marker"]
+
+[[permission]]
+identifier = "allow-bench-marker-data"
+description = "Allow the bench_marker_data command (SA frame-stats dump). Main window only."
+commands.allow = ["bench_marker_data"]
+
+# ---------------------------------------------------------------------------
+# Sets: grant one set per window capability.
+# ---------------------------------------------------------------------------
+
+[[set]]
+identifier = "ipc-capture"
+description = "IPC commands the capture window may invoke."
+permissions = [
+  "allow-note-create",
+  "allow-app-platform",
+  "allow-bench-marker",
+  "allow-capture-save",
+  "allow-capture-dismiss",
+  "allow-capture-tuck",
+  "allow-tray-blink",
+  "allow-settings-get",
+]
+
+[[set]]
+identifier = "ipc-main"
+description = "IPC commands the main window may invoke."
+permissions = [
+  "allow-main-pin",
+  "allow-note-create",
+  "allow-note-get",
+  "allow-note-list",
+  "allow-note-update",
+  "allow-note-set-color",
+  "allow-note-delete",
+  "allow-note-restore",
+  "allow-note-list-deleted",
+  "allow-note-purge",
+  "allow-note-count",
+  "allow-note-search",
+  "allow-attachment-put",
+  "allow-attachment-list",
+  "allow-attachment-delete",
+  "allow-relations-suggest",
+  "allow-relations-query",
+  "allow-capture-stats",
+  "allow-capture-summon",
+  "allow-export-run",
+  "allow-settings-get",
+  "allow-settings-update",
+  "allow-hotkey-rebind",
+  "allow-app-platform",
+  "allow-autostart-set",
+  "allow-autostart-status",
+  "allow-system-open-settings",
+  "allow-system-accessibility-status",
+  "allow-system-restart",
+  "allow-update-check",
+  "allow-update-download",
+  "allow-update-status",
+  "allow-update-hold",
+  "allow-update-unhold",
+  "allow-update-apply",
+  "allow-update-defer",
+  "allow-update-rollback",
+  "allow-system-uninstall",
+  "allow-bench-marker",
+  "allow-bench-marker-data",
+]

@@ -1,0 +1,6 @@
+{
+  "bindings": [
+    { "action": "capture.quick", "id": "quick", "keys": "F2" },
+    { "action": "app.toggle", "id": "open", "keys": "Ctrl+F2" }
+  ]
+}

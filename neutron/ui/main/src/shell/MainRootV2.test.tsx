@@ -1,0 +1,1378 @@
+// @vitest-environment jsdom
+/**
+ * The rebuilt shell, driven with the keyboard through a fake `ShellHost`:
+ * rail, list, search, reader, settings frame and Esc; then Settings →
+ * Appearance end to end (the patch it writes, the attributes it applies, the
+ * stale-rev retry). The full keyboard-only walk is `Walkthrough.test.tsx`.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { editorOf, markdownOf, typeMarkdown } from "../editor/testing.js";
+import { dateSlot, dayHeader } from "./format.js";
+import { MainRootV2 } from "./MainRootV2.js";
+import {
+  defaultSettings,
+  makeShellFake,
+  note,
+  type ShellFake,
+} from "./testHost.js";
+
+const FIRST = note(1, "First", "alpha body", { tags: ["a"] });
+const SECOND = note(2, "Second", "beta body");
+const THIRD = note(3, "Third", "gamma body");
+
+beforeEach(() => {
+  // jsdom has no layout: nothing can scroll into view.
+  Element.prototype.scrollIntoView = () => {};
+  // jsdom has no layout: the virtualizer measures its scroll element through
+  // offsetHeight/offsetWidth. Rows report 0, so it falls back to the estimates.
+  for (const [prop, value] of [
+    ["offsetHeight", 600],
+    ["offsetWidth", 400],
+  ] as const) {
+    Object.defineProperty(HTMLElement.prototype, prop, {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.classList.contains("shell-list-scroll") ? value : 0;
+      },
+    });
+  }
+});
+
+afterEach(() => {
+  cleanup();
+  for (const attr of [
+    "data-text-step",
+    "data-density",
+    "data-theme",
+    "data-skin",
+    "data-motion",
+  ]) {
+    document.documentElement.removeAttribute(attr);
+  }
+});
+
+const press = (
+  key: string,
+  init: KeyboardEventInit = {},
+  target: Element = document.activeElement ?? document.body,
+) => fireEvent.keyDown(target, { key, ...init });
+const mod = { ctrlKey: true };
+const html = () => document.documentElement.dataset;
+const rail = (name: string) =>
+  within(screen.getByRole("navigation", { name: "Main" })).getByRole("button", {
+    name,
+  });
+
+async function mount(fake: ShellFake = makeShellFake([FIRST, SECOND, THIRD])) {
+  render(<MainRootV2 host={fake.host} />);
+  await waitFor(() => {
+    expect(
+      screen.queryByRole("listbox") ?? screen.queryByText("Nothing here yet."),
+    ).toBeTruthy();
+  });
+  return fake;
+}
+
+const listbox = () => screen.getByRole("listbox", { name: "Notes" });
+const selected = () =>
+  screen
+    .getAllByRole("option")
+    .find((o) => o.getAttribute("aria-selected") === "true");
+const footer = () => document.querySelector(".shell-footer")?.textContent ?? "";
+
+describe("the frame", () => {
+  it("shows the rail, the live count and the position, which agree", async () => {
+    await mount();
+    for (const name of ["Inbox", "Settings"]) {
+      expect(rail(name)).toBeTruthy();
+    }
+    expect(rail("Inbox").getAttribute("aria-current")).toBe("page");
+    expect(rail("Settings").getAttribute("aria-current")).toBeNull();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Inbox" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("status", { name: "3 notes" }).textContent).toBe(
+      "3",
+    );
+    expect(footer()).toContain("1 / 3");
+    expect(footer()).toContain("Stored on this computer");
+    // Newest first, the first one selected, and the keyboard is on the list.
+    expect(selected()?.textContent).toContain("Third");
+    expect(document.activeElement).toBe(listbox());
+  });
+
+  it("a dot on Settings says an update is waiting, until Later", async () => {
+    const fake = makeShellFake([FIRST]);
+    const available = {
+      state: "available",
+      currentVersion: "0.1.0",
+      latestVersion: "0.2.0",
+      busyLeaseCount: 0,
+      enrichBusy: false,
+      rollbackAvailable: false,
+    };
+    fake.on("update.status", () => available);
+    fake.on("update.defer", () => available);
+    await mount(fake);
+    const dotted = await waitFor(() => rail("Settings update available"));
+    fireEvent.click(dotted);
+    fireEvent.click(await screen.findByRole("button", { name: "Later" }));
+    await waitFor(() => {
+      expect(rail("Settings")).toBeTruthy();
+    });
+  });
+
+  it("a downloaded update keeps the dot until Spark restarts", async () => {
+    const fake = makeShellFake([FIRST]);
+    fake.on("update.status", () => ({
+      state: "staged",
+      currentVersion: "0.1.0",
+      stagedVersion: "0.2.0",
+      busyLeaseCount: 0,
+      enrichBusy: false,
+      rollbackAvailable: false,
+    }));
+    await mount(fake);
+    await waitFor(() => rail("Settings update available"));
+  });
+
+  it("Open Spark brings the shell back to the Inbox", async () => {
+    const fake = await mount();
+    fireEvent.click(rail("Settings"));
+    await waitFor(() => {
+      expect(rail("Settings").getAttribute("aria-current")).toBe("page");
+    });
+    act(() => {
+      fake.emitMainToggled(false);
+    });
+    expect(rail("Settings").getAttribute("aria-current")).toBe("page");
+    act(() => {
+      fake.emitMainToggled(true);
+    });
+    await waitFor(() => {
+      expect(rail("Inbox").getAttribute("aria-current")).toBe("page");
+      expect(document.activeElement).toBe(listbox());
+    });
+  });
+
+  it("New capture asks the host, and says so when it cannot", async () => {
+    const fake = await mount();
+    fireEvent.click(screen.getByRole("button", { name: /New capture/ }));
+    await waitFor(() => {
+      expect(fake.of("capture.summon")).toHaveLength(1);
+    });
+    expect(screen.queryByText(/Couldn't open the capture window/)).toBeNull();
+
+    fake.failCapture();
+    fireEvent.click(screen.getByRole("button", { name: /New capture/ }));
+    await screen.findByText("Couldn't open the capture window.");
+  });
+
+  it("shows the bound hotkey on the button", async () => {
+    const settings = defaultSettings();
+    settings.hotkeys = [
+      { id: "capture", action: "capture.quick", keys: "Ctrl+Shift+K" },
+    ];
+    await mount(makeShellFake([FIRST], settings));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: /New capture/ }).textContent,
+      ).toContain("Ctrl Shift K");
+    });
+  });
+});
+
+describe("the list", () => {
+  it("↑/↓ move the selection at once; Home and End jump", async () => {
+    await mount();
+    press("ArrowDown");
+    expect(selected()?.textContent).toContain("Second");
+    expect(footer()).toContain("2 / 3");
+    press("ArrowDown");
+    press("ArrowDown"); // stops at the last note
+    expect(selected()?.textContent).toContain("First");
+    expect(footer()).toContain("3 / 3");
+    press("Home");
+    expect(selected()?.textContent).toContain("Third");
+    press("End");
+    expect(selected()?.textContent).toContain("First");
+    press("ArrowUp");
+    expect(selected()?.textContent).toContain("Second");
+  });
+
+  it("↑/↓ step from row to row over the day headers (F1)", async () => {
+    const now = new Date().toISOString();
+    const third = note(3, "Third", "gamma body", {
+      createdAt: now,
+      updatedAt: now,
+    });
+    const second = note(2, "Second", "beta body", {
+      createdAt: "2020-01-02T12:00:00.000Z",
+    });
+    const first = note(1, "First", "alpha body", {
+      createdAt: "2020-01-01T12:00:00.000Z",
+    });
+    await mount(makeShellFake([first, second, third]));
+    const heads = [...document.querySelectorAll(".shell-day")];
+    expect(
+      heads.map((h) => h.querySelector(".shell-day-label")?.textContent),
+    ).toEqual([
+      "Today",
+      dayHeader(second.createdAt),
+      dayHeader(first.createdAt),
+    ]);
+    press("ArrowDown");
+    expect(listbox().getAttribute("aria-activedescendant")).toBe(
+      `shell-note-${second.id}`,
+    );
+    expect(footer()).toContain("2 / 3");
+    press("ArrowDown");
+    expect(selected()?.textContent).toContain("First");
+    press("ArrowUp");
+    press("ArrowUp");
+    expect(selected()?.textContent).toContain("Third");
+  });
+
+  it("the reader follows the selection", async () => {
+    await mount();
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLInputElement>("Note title").value).toBe(
+        "Third",
+      );
+    });
+    press("ArrowDown");
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLInputElement>("Note title").value).toBe(
+        "Second",
+      );
+    });
+  });
+
+  it("only the selected row shows its tags", async () => {
+    await mount();
+    expect(screen.queryByText("#a")).toBeNull();
+    press("End");
+    // The tag shows in the row and in the reader.
+    expect(within(selected() as HTMLElement).getByText("#a")).toBeTruthy();
+  });
+
+  it("Enter opens the note in the editor; Esc goes back to the list", async () => {
+    await mount();
+    await waitFor(() => {
+      expect(screen.getByLabelText("Note title")).toBeTruthy();
+    });
+    press("Enter");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByLabelText("Note title"));
+    });
+    press("Escape");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(listbox());
+    });
+  });
+
+  it("Mod+1 and Mod+2 move between the list and the editor", async () => {
+    await mount();
+    await waitFor(() => {
+      expect(screen.getByLabelText("Note title")).toBeTruthy();
+    });
+    press("2", mod);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByLabelText("Note title"));
+    });
+    press("1", mod);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(listbox());
+    });
+  });
+});
+
+describe("search", () => {
+  it("/ focuses the field; typing filters; Esc clears and returns to the list", async () => {
+    await mount();
+    press("/");
+    const field = screen.getByRole("textbox", { name: "Search notes" });
+    expect(document.activeElement).toBe(field);
+
+    fireEvent.change(field, { target: { value: "beta" } });
+    await waitFor(() => {
+      expect(screen.getAllByRole("option")).toHaveLength(1);
+    });
+    expect(screen.getByRole("status", { name: "1 note" }).textContent).toBe(
+      "1",
+    );
+
+    press("Escape");
+    expect((field as HTMLInputElement).value).toBe("");
+    await waitFor(() => {
+      expect(screen.getAllByRole("option")).toHaveLength(3);
+    });
+    expect(document.activeElement).toBe(listbox());
+  });
+
+  it("results keep their relevance order and show no day headers", async () => {
+    const now = new Date().toISOString();
+    const third = note(3, "Third", "gamma body", {
+      createdAt: now,
+      updatedAt: now,
+    });
+    await mount(makeShellFake([FIRST, SECOND, third]));
+    expect(document.querySelectorAll(".shell-day")).not.toHaveLength(0);
+    fireEvent.change(screen.getByRole("textbox", { name: "Search notes" }), {
+      target: { value: "body" },
+    });
+    // The fake ranks hits in store order: First, Second, Third.
+    await waitFor(() => {
+      expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+        expect.stringContaining("First"),
+        expect.stringContaining("Second"),
+        expect.stringContaining("Third"),
+      ]);
+    });
+    expect(document.querySelectorAll(".shell-day")).toHaveLength(0);
+    // Each row still shows its date.
+    expect(
+      screen
+        .getAllByRole("option")
+        .map((o) => o.querySelector(".shell-row-date")?.textContent),
+    ).toEqual([dateSlot(FIRST.createdAt), dateSlot(SECOND.createdAt), "now"]);
+  });
+
+  it("typing a slash inside the field types it", async () => {
+    await mount();
+    const field = screen.getByRole("textbox", { name: "Search notes" });
+    field.focus();
+    press("/");
+    expect(document.activeElement).toBe(field);
+  });
+
+  it("↓ in the field goes to the results", async () => {
+    await mount();
+    press("f", mod);
+    expect(document.activeElement).toBe(
+      screen.getByRole("textbox", { name: "Search notes" }),
+    );
+    press("ArrowDown");
+    expect(document.activeElement).toBe(listbox());
+  });
+
+  it("an empty result says so", async () => {
+    await mount();
+    fireEvent.change(screen.getByRole("textbox", { name: "Search notes" }), {
+      target: { value: "zzz" },
+    });
+    await screen.findByText(/No notes match/);
+    expect(screen.queryByRole("option")).toBeNull();
+  });
+});
+
+describe("destinations and Esc", () => {
+  it("G A was Actions: stable has no such destination, and a lone A does nothing", async () => {
+    await mount();
+    press("a");
+    expect(rail("Inbox").getAttribute("aria-current")).toBe("page");
+
+    press("g");
+    press("a");
+    expect(rail("Inbox").getAttribute("aria-current")).toBe("page");
+    expect(screen.queryByRole("button", { name: "Actions" })).toBeNull();
+  });
+
+  it("the rail reaches every destination by click and the active one is current", async () => {
+    await mount();
+    for (const name of ["Settings", "Inbox"]) {
+      fireEvent.click(rail(name));
+      expect(rail(name).getAttribute("aria-current")).toBe("page");
+      expect(screen.getByRole("heading", { level: 1, name })).toBeTruthy();
+    }
+  });
+
+  it("Mod+, opens Settings and Esc returns to where you were", async () => {
+    await mount();
+    press(",", mod);
+    expect(rail("Settings").getAttribute("aria-current")).toBe("page");
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Settings" }),
+    ).toBeTruthy();
+    // The nav row has the keyboard.
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole("tab", { name: "General" }),
+      );
+    });
+
+    press("Escape");
+    expect(rail("Inbox").getAttribute("aria-current")).toBe("page");
+    expect(rail("Settings").getAttribute("aria-current")).toBeNull();
+  });
+
+  it("Esc from Settings with focus on a field leaves the field first", async () => {
+    await mount();
+    press(",", mod);
+    fireEvent.click(screen.getByRole("tab", { name: "Colors" }));
+    const field = document.createElement("input");
+    screen.getByRole("tabpanel").append(field);
+    field.focus();
+    press("Escape");
+    expect(document.activeElement).not.toBe(field);
+    expect(rail("Settings").getAttribute("aria-current")).toBe("page");
+    press("Escape");
+    expect(rail("Inbox").getAttribute("aria-current")).toBe("page");
+  });
+
+  it("Mod+2 from Settings goes back to the inbox and focuses the editor", async () => {
+    await mount();
+    press(",", mod);
+    press("2", mod);
+    expect(rail("Inbox").getAttribute("aria-current")).toBe("page");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByLabelText("Note title"));
+    });
+  });
+
+  it("the settings nav: ↑/↓ move, Enter opens, one pane at a time", async () => {
+    await mount();
+    press(",", mod);
+    const tab = (name: string) => screen.getByRole("tab", { name });
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
+      "General",
+      "Appearance",
+      "Colors",
+      "Companion",
+      "Shortcuts",
+      "Data and storage",
+    ]);
+    expect(tab("General").getAttribute("aria-selected")).toBe("true");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(tab("General"));
+    });
+
+    press("ArrowDown");
+    expect(document.activeElement).toBe(tab("Appearance"));
+    // Moving does not open: General is still the pane.
+    expect(tab("General").getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(tab("Appearance")); // Enter on a button is a click
+    expect(tab("Appearance").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe(
+      "settings-tab-appearance",
+    );
+    expect(screen.getByRole("radiogroup", { name: "Text size" })).toBeTruthy();
+    press("ArrowUp");
+    press("ArrowUp"); // clamps at the first row
+    expect(document.activeElement).toBe(tab("General"));
+  });
+
+  it("the existing views mount in the frame as they are", async () => {
+    const fake = await mount();
+    press(",", mod);
+    fireEvent.click(screen.getByRole("tab", { name: "Shortcuts" }));
+    await waitFor(() => {
+      expect(fake.of("autostart.status").length).toBeGreaterThan(0);
+    });
+  });
+});
+
+describe("the empty store", () => {
+  it("shows Mur, the real hotkey and the loop, and no carry-over link", async () => {
+    const fake = makeShellFake([]);
+    await mount(fake);
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Nothing here yet." }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/anywhere\. Your first thought lands here/),
+    ).toBeTruthy();
+    expect(footer()).toContain("0 notes");
+    expect(footer()).toContain("Capture");
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    expect(screen.queryByRole("button", { name: /old app/ })).toBeNull();
+    expect(fake.of("settings.update")).toHaveLength(0);
+  });
+
+  it("Settings > General replays onboarding from the welcome, with no companion pick", async () => {
+    const fake = makeShellFake([FIRST]);
+    await mount(fake);
+    press(",", mod);
+    fireEvent.click(screen.getByRole("tab", { name: "General" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Show onboarding again" }),
+    );
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /Welcome/ }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(
+      (fake.of("settings.update") as { patch: object }[]).some(
+        (r) => "companion" in r.patch,
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("Settings → Appearance", () => {
+  async function openAppearance(fake?: ShellFake) {
+    const f = await mount(fake);
+    press(",", mod);
+    fireEvent.click(screen.getByRole("tab", { name: "Appearance" }));
+    await waitFor(() => {
+      expect(html().textStep).toBe("m");
+    });
+    return f;
+  }
+  const textSize = () => screen.getByRole("radiogroup", { name: "Text size" });
+  const checked = (group: HTMLElement) =>
+    within(group)
+      .getAllByRole("radio")
+      .find((r) => r.getAttribute("aria-checked") === "true");
+  const patches = (fake: ShellFake) =>
+    (fake.of("settings.update") as { rev: number; patch: unknown }[]).map(
+      (u) => u.patch,
+    );
+
+  it("applies the saved appearance to <html>", async () => {
+    const settings = defaultSettings();
+    settings.appearance = {
+      textStep: 5,
+      density: "compact",
+      theme: "dark",
+      skin: "gallery",
+    };
+    settings.motion = "reduced";
+    await mount(makeShellFake([FIRST], settings));
+    await waitFor(() => {
+      expect(html().textStep).toBe("xl");
+      expect(html().density).toBe("compact");
+      expect(html().theme).toBe("dark");
+      expect(html().skin).toBe("gallery");
+      expect(html().motion).toBe("reduced");
+    });
+  });
+
+  it("leaves <html> as the host painted it until settings arrive", async () => {
+    html().theme = "dark";
+    html().textStep = "xl";
+    const fake = makeShellFake([FIRST]);
+    fake.holdSettings();
+    await mount(fake);
+    expect(html().theme).toBe("dark");
+    expect(html().textStep).toBe("xl");
+  });
+
+  it("reads STEP 3 OF 5 · M and ←/→ move one step, applying and saving each", async () => {
+    const fake = await openAppearance();
+    expect(screen.getByText("STEP 3 OF 5 · M")).toBeTruthy();
+    expect(footer()).toContain("3 / 5");
+    expect(screen.getByText("Saved automatically")).toBeTruthy();
+
+    // Focus the control, then press ← twice, as in DF-2.
+    (checked(textSize()) as HTMLElement).focus();
+    press("ArrowLeft");
+    expect(html().textStep).toBe("s"); // before the host has answered
+    expect(screen.getByText("STEP 2 OF 5 · S")).toBeTruthy();
+    press("ArrowLeft");
+    expect(html().textStep).toBe("xs");
+    expect(screen.getByText("STEP 1 OF 5 · XS")).toBeTruthy();
+    expect(footer()).toContain("1 / 5");
+    press("ArrowLeft"); // clamps at XS
+    expect(html().textStep).toBe("xs");
+
+    await waitFor(() => {
+      expect(patches(fake)).toEqual([
+        { appearance: { textStep: 2 } },
+        { appearance: { textStep: 1 } },
+      ]);
+    });
+    // Each write carried the rev the last one returned.
+    expect(
+      (fake.of("settings.update") as { rev: number }[]).map((u) => u.rev),
+    ).toEqual([3, 4]);
+    expect(fake.settings.appearance?.textStep).toBe(1);
+  });
+
+  it("→ goes up to XL, and a click on a stop selects it", async () => {
+    const fake = await openAppearance();
+    (checked(textSize()) as HTMLElement).focus();
+    press("ArrowRight");
+    press("ArrowRight");
+    press("ArrowRight"); // clamps at XL
+    expect(html().textStep).toBe("xl");
+    fireEvent.click(
+      within(textSize()).getByRole("radio", { name: /^S, 16 px/ }),
+    );
+    expect(html().textStep).toBe("s");
+    await waitFor(() => {
+      expect(fake.settings.appearance?.textStep).toBe(2);
+    });
+  });
+
+  it("Mod+0 puts the text size back to M", async () => {
+    const settings = defaultSettings();
+    settings.appearance = { ...settings.appearance, textStep: 5 };
+    const fake = await mount(makeShellFake([FIRST], settings));
+    press(",", mod);
+    fireEvent.click(screen.getByRole("tab", { name: "Appearance" }));
+    await waitFor(() => {
+      expect(html().textStep).toBe("xl");
+    });
+    press("0", mod);
+    expect(html().textStep).toBe("m");
+    await waitFor(() => {
+      expect(patches(fake)).toEqual([{ appearance: { textStep: 3 } }]);
+    });
+  });
+
+  it("density and theme apply at once and save; System stays System", async () => {
+    const fake = await openAppearance();
+    const density = screen.getByRole("radiogroup", { name: "Density" });
+    expect(checked(density)?.getAttribute("aria-label")).toMatch(
+      /^Comfortable/,
+    );
+    fireEvent.click(within(density).getByRole("radio", { name: /^Compact/ }));
+    expect(html().density).toBe("compact");
+
+    const theme = screen.getByRole("radiogroup", { name: "Theme" });
+    expect(checked(theme)?.getAttribute("aria-label")).toBe("Light");
+    (checked(theme) as HTMLElement).focus();
+    press("ArrowRight");
+    expect(html().theme).toBe("dark");
+    press("ArrowRight");
+    expect(html().theme).toBe("system");
+    expect(checked(theme)?.getAttribute("aria-label")).toBe("System");
+
+    await waitFor(() => {
+      expect(fake.settings.appearance).toMatchObject({
+        density: "compact",
+        theme: "system",
+        textStep: 3,
+      });
+    });
+  });
+
+  it("retries a stale rev: re-reads, writes again, and the change still shows", async () => {
+    const fake = await openAppearance();
+    fake.bumpRev(); // another writer moved the rev while the page was open
+    fireEvent.click(
+      within(screen.getByRole("radiogroup", { name: "Theme" })).getByRole(
+        "radio",
+        {
+          name: "Dark",
+        },
+      ),
+    );
+    expect(html().theme).toBe("dark");
+    await waitFor(() => {
+      expect(fake.settings.appearance?.theme).toBe("dark");
+    });
+    const revs = (fake.of("settings.update") as { rev: number }[]).map(
+      (u) => u.rev,
+    );
+    expect(revs).toEqual([3, 4]); // refused at 3, accepted at the real 4
+    expect(html().theme).toBe("dark");
+    expect(screen.queryByText(/Couldn't save/)).toBeNull();
+  });
+
+  it("goes back and says so when the host refuses the write", async () => {
+    const fake = await openAppearance();
+    fake.failNextUpdate(new Error("disk full"));
+    fireEvent.click(
+      within(screen.getByRole("radiogroup", { name: "Theme" })).getByRole(
+        "radio",
+        {
+          name: "Dark",
+        },
+      ),
+    );
+    await screen.findByText("Couldn't save that setting.");
+    await waitFor(() => {
+      expect(html().theme).toBe("light");
+    });
+  });
+
+  it("follows another writer: a settings.changed re-read applies", async () => {
+    const fake = await openAppearance();
+    fake.settings = {
+      ...fake.settings,
+      rev: 8,
+      appearance: { ...fake.settings.appearance, theme: "dark" },
+    };
+    fake.emitSettings(8);
+    await waitFor(() => {
+      expect(html().theme).toBe("dark");
+    });
+  });
+
+  it("the preview shows the inbox, a reader and the save moment", async () => {
+    await openAppearance();
+    const preview = screen.getByRole("region", { name: "Preview" });
+    expect(within(preview).getByText("Saved")).toBeTruthy();
+    expect(within(preview).getByText("N° 0143 · filed to Inbox")).toBeTruthy();
+    expect(
+      within(preview).getByText("Q4 pricing thoughts", {
+        selector: ".shell-row-title",
+      }),
+    ).toBeTruthy();
+  });
+});
+
+/** Opens `title` from the palette's Notes group (`note.search`), by click. */
+async function openFromPalette(title: string) {
+  press("k", mod);
+  const box = await screen.findByRole("combobox", { name: "Command palette" });
+  fireEvent.change(box, { target: { value: title } });
+  const results = screen.getByRole("listbox", { name: "Results" });
+  const hit = await waitFor(() => {
+    const row = within(results)
+      .getAllByRole("option")
+      .find((o) => o.id.startsWith("shell-palette-note-"));
+    expect(row?.textContent).toContain(title);
+    return row as HTMLElement;
+  });
+  fireEvent.click(hit);
+}
+
+describe("the other destinations and panes, through the shell", () => {
+  it("an update restart saves what you were typing first, from Settings", async () => {
+    const fake = makeShellFake([FIRST]);
+    fake.on("update.status", () => ({
+      state: "staged",
+      currentVersion: "1.0.0",
+      stagedVersion: "1.1.0",
+      busyLeaseCount: 0,
+      enrichBusy: false,
+      rollbackAvailable: false,
+    }));
+    fake.on("update.apply", () => ({ applied: true }));
+    fake.on("autostart.status", () => ({ enabled: false }));
+    await mount(fake);
+    // Typed, not yet saved (the autosave waits 800 ms)...
+    typeMarkdown(await screen.findByLabelText("Note body"), "typed just now");
+    // ...and the restart is chosen from Settings, in the same breath.
+    press(",", mod);
+    fireEvent.click(await screen.findByRole("button", { name: "Restart now" }));
+    await waitFor(() => {
+      expect(fake.of("update.apply")).toHaveLength(1);
+    });
+    const order = fake.calls.map((c) => c.command);
+    expect(order.indexOf("note.update")).toBeGreaterThan(-1);
+    expect(order.indexOf("note.update")).toBeLessThan(
+      order.indexOf("update.apply"),
+    );
+    expect(fake.noteOf(FIRST.id).body).toBe("typed just now");
+  });
+
+  it("Settings → Shortcuts reads the shell's settings", async () => {
+    const fake = makeShellFake([FIRST]);
+    fake.settings = {
+      ...defaultSettings(),
+      hotkeys: [
+        { id: "capture", action: "capture.quick", keys: "Ctrl+Shift+K" },
+      ],
+    };
+    await mount(fake);
+    press(",", mod);
+    fireEvent.click(screen.getByRole("tab", { name: "Shortcuts" }));
+    const recorder = await screen.findByRole("button", {
+      name: /Rebind quick capture hotkey \(currently Ctrl Shift K\)/,
+    });
+    expect(
+      [...recorder.querySelectorAll("kbd")].map((k) => k.textContent),
+    ).toEqual(["Ctrl", "Shift", "K"]);
+  });
+});
+
+describe("AUDIT-22: navigation under active search", () => {
+  it("a note opened from the palette clears an active search that hides it", async () => {
+    const fake = makeShellFake([FIRST, SECOND, THIRD], defaultSettings());
+    await mount(fake);
+
+    // Filter the inbox to only match SECOND ("beta"), hiding FIRST.
+    const field = screen.getByRole<HTMLInputElement>("textbox", {
+      name: "Search notes",
+    });
+    fireEvent.change(field, { target: { value: "beta" } });
+    await waitFor(() => {
+      expect(screen.getAllByRole("option")).toHaveLength(1);
+      expect(selected()?.textContent).toContain("Second");
+    });
+
+    await openFromPalette("First");
+
+    expect(rail("Inbox").getAttribute("aria-current")).toBe("page");
+    expect(
+      screen.getByRole<HTMLInputElement>("textbox", { name: "Search notes" })
+        .value,
+    ).toBe("");
+    // Reader opens FIRST and selection does NOT snap back to SECOND.
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLInputElement>("Note title").value).toBe(
+        "First",
+      );
+    });
+    await waitFor(() => {
+      expect(screen.getAllByRole("option")).toHaveLength(3);
+    });
+    expect(selected()?.textContent).toContain("First");
+  });
+});
+
+describe("AUDIT-24: shell render performance and listener stability", () => {
+  it("attaches the window keydown listener once on mount and does not re-register across search, selection, and palette renders", async () => {
+    const addSpy = vi.spyOn(window, "addEventListener");
+    const removeSpy = vi.spyOn(window, "removeEventListener");
+    const keydownAdds = () =>
+      addSpy.mock.calls.filter(([type]) => type === "keydown").length;
+    const keydownRemoves = () =>
+      removeSpy.mock.calls.filter(([type]) => type === "keydown").length;
+
+    try {
+      await mount();
+      expect(keydownAdds()).toBe(1);
+      expect(keydownRemoves()).toBe(0);
+
+      // Selection moves
+      press("ArrowDown");
+      press("ArrowUp");
+
+      // Search input changes
+      const field = screen.getByRole<HTMLInputElement>("textbox", {
+        name: "Search notes",
+      });
+      fireEvent.change(field, { target: { value: "a" } });
+      fireEvent.change(field, { target: { value: "al" } });
+      fireEvent.change(field, { target: { value: "" } });
+
+      // Command palette open, arrow navigation (palettePos updates), and close
+      press("k", mod);
+      await screen.findByRole("dialog", { name: "Command palette" });
+      press("ArrowDown");
+      press("ArrowDown");
+      press("Escape");
+      await waitFor(() => {
+        expect(
+          screen.queryByRole("dialog", { name: "Command palette" }),
+        ).toBeNull();
+      });
+
+      expect(keydownAdds()).toBe(1);
+      expect(keydownRemoves()).toBe(0);
+
+      // dateSlot produces exact cached formatted output.
+      const now = new Date(2026, 9, 5, 15, 30).getTime();
+      expect(dateSlot(new Date(now).toISOString(), now)).toBe("now");
+      expect(dateSlot(new Date(2026, 9, 4, 9, 0).toISOString(), now)).toBe(
+        "Yesterday",
+      );
+      expect(dateSlot(new Date(2026, 9, 2, 9, 0).toISOString(), now)).toBe(
+        "Oct 2",
+      );
+      expect(dateSlot(new Date(2025, 11, 31, 9, 0).toISOString(), now)).toBe(
+        "Dec 31 2025",
+      );
+    } finally {
+      addSpy.mockRestore();
+      removeSpy.mockRestore();
+    }
+  });
+});
+
+describe("AUDIT-25: lifted hotkey/update events and scoped delete undo", () => {
+  it("captures startup hotkey.status conflicts before Settings -> Shortcuts mounts and preserves rebinds across tab switches", async () => {
+    const fake = makeShellFake([FIRST, SECOND, THIRD], defaultSettings());
+    fake.on("autostart.status", () => ({ enabled: false }));
+    fake.on("update.status", () => ({
+      state: "idle",
+      currentVersion: "1.0.0",
+      busyLeaseCount: 0,
+      enrichBusy: false,
+      rollbackAvailable: false,
+    }));
+    fake.on(
+      "hotkey.rebind",
+      (req: { bindings: { id: string; action: string; keys: string }[] }) => ({
+        bindings: req.bindings,
+      }),
+    );
+    await mount(fake);
+
+    // Emit startup conflict while on Inbox (Settings -> Shortcuts is NOT mounted).
+    act(() => {
+      fake.emitHotkeyStatus({
+        bindings: [{ id: "capture", action: "capture.quick", keys: "F2" }],
+        conflicts: [{ binding: "F2", reason: "taken at startup" }],
+      });
+    });
+
+    // Open Settings -> Shortcuts: conflict is immediately shown.
+    press(",", mod);
+    fireEvent.click(await screen.findByRole("tab", { name: "Shortcuts" }));
+    expect(
+      await screen.findByText(/F2 is taken by another app or by Windows\./),
+    ).toBeTruthy();
+    expect(screen.getByText("Not registered")).toBeTruthy();
+
+    // Rebind F2 -> F9 (note: fake does NOT emit settings.changed).
+    const recorder = screen.getByRole("button", {
+      name: /Rebind quick capture hotkey/,
+    });
+    fireEvent.keyDown(recorder, { key: "Enter" });
+    fireEvent.keyDown(recorder, { key: "F9" });
+    await screen.findByRole("button", {
+      name: /Rebind quick capture hotkey \(currently F9\)/,
+    });
+
+    // Switch to General tab (sees F9) and back to Shortcuts (never reverts to F2 or stale conflict).
+    fireEvent.click(screen.getByRole("tab", { name: "General" }));
+    await waitFor(() => {
+      expect(
+        document.querySelector(".pane-desc .shell-keycap")?.textContent,
+      ).toBe("F9");
+    });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Shortcuts" }));
+    expect(
+      await screen.findByRole("button", {
+        name: /Rebind quick capture hotkey \(currently F9\)/,
+      }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/F2 is taken by another app/)).toBeNull();
+  });
+
+  it("captures startup unhealthy update.applied before Settings -> General opens without duplicating onUpdateEvent listeners", async () => {
+    const fake = makeShellFake([FIRST, SECOND, THIRD], defaultSettings());
+    const idleUpdate = {
+      state: "idle",
+      currentVersion: "1.0.0",
+      busyLeaseCount: 0,
+      enrichBusy: false,
+      rollbackAvailable: false,
+    };
+    fake.on("autostart.status", () => ({ enabled: false }));
+    fake.on("update.status", () => idleUpdate);
+    fake.on("update.rollback", () => idleUpdate);
+    const onUpdateSpy = vi.spyOn(fake.host, "onUpdateEvent");
+
+    await mount(fake);
+    expect(onUpdateSpy).toHaveBeenCalledTimes(1);
+
+    // Emit unhealthy update event while on Inbox (Settings -> General is NOT mounted).
+    act(() => {
+      fake.emitUpdate({
+        name: "update.applied",
+        payload: { version: "1.2.0", healthy: false },
+      });
+    });
+
+    // Open Settings -> General: Roll back button is already available, with no second listener.
+    press(",", mod);
+    fireEvent.click(await screen.findByRole("tab", { name: "General" }));
+    const rollback = await screen.findByRole("button", { name: "Roll back" });
+    expect(onUpdateSpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(rollback);
+    await waitFor(() => {
+      expect(fake.of("update.rollback")).toHaveLength(1);
+    });
+  });
+
+  it("typing in Reader keeps an unrelated delete undo intact", async () => {
+    const fake = makeShellFake([FIRST, SECOND, THIRD], defaultSettings());
+    await mount(fake);
+
+    // Delete THIRD -> selection moves to SECOND, sticky Undo toast is up.
+    press("Backspace", mod);
+    await screen.findByText("Deleted 'Third'.");
+    const body = await screen.findByLabelText("Note body");
+    await waitFor(() => {
+      expect(markdownOf(body)).toBe("beta body");
+    });
+
+    // Edit SECOND inside .shell-reader: must NOT clear THIRD's delete undo.
+    body.focus();
+    typeMarkdown(body, "beta body edited");
+    fireEvent.input(body);
+
+    // Return focus to list and press Mod+Z -> restores THIRD.
+    press("1", mod);
+    press("z", mod);
+    await waitFor(() => {
+      expect(fake.of("note.restore")).toEqual([{ id: THIRD.id }]);
+    });
+    await waitFor(() => {
+      expect(selected()?.textContent).toContain("Third");
+    });
+
+    // Also verify clicking the sticky Undo toast button works after editing another note.
+    press("Backspace", mod);
+    await screen.findByText("Deleted 'Third'.");
+    await waitFor(() => {
+      expect(markdownOf(body)).toContain("beta body");
+    });
+    body.focus();
+    typeMarkdown(body, "beta edited again");
+    fireEvent.input(body);
+    fireEvent.click(screen.getByRole("button", { name: /Undo/ }));
+    await waitFor(() => {
+      expect(fake.of("note.restore")).toHaveLength(2);
+    });
+    await waitFor(() => {
+      expect(selected()?.textContent).toContain("Third");
+    });
+  });
+});
+
+describe("Wave 4A: a chip opens its relation view in the list pane", () => {
+  it("click a #tag chip, Enter on a bullet opens that note at its line, Esc returns to the inbox", async () => {
+    // Newest first: TAGGED is selected on mount; PLAN holds the bullet.
+    const PLAN = note(4, "Plan", "intro\n- ask @lina #finance");
+    const TAGGED = note(5, "Tagged", "see #finance");
+    const fake = makeShellFake([PLAN, TAGGED]);
+    fake.on("relations.query", () => ({
+      notes: [
+        { noteId: TAGGED.id, noteTitle: "Tagged", updatedAt: TAGGED.updatedAt },
+        { noteId: PLAN.id, noteTitle: "Plan", updatedAt: PLAN.updatedAt },
+      ],
+      blocks: [
+        {
+          noteId: PLAN.id,
+          noteTitle: "Plan",
+          blockIndex: 1,
+          blockSnippet: "ask @lina #finance",
+        },
+      ],
+    }));
+    await mount(fake);
+    const body = await screen.findByLabelText("Note body");
+    await waitFor(() => {
+      expect(markdownOf(body)).toBe("see #finance");
+    });
+
+    // Click the chip (jsdom has no layout, so call the editor's click prop).
+    const { view } = editorOf(body);
+    let chipAt = -1;
+    view.state.doc.descendants((n, at) => {
+      if (n.type.name === "mention") chipAt = at;
+    });
+    const chip = view.state.doc.nodeAt(chipAt);
+    if (!chip) throw new Error("no chip");
+    act(() => {
+      view.someProp("handleClickOn", (f) =>
+        f(view, chipAt, chip, chipAt, new MouseEvent("click"), true),
+      );
+    });
+    const relation = await screen.findByRole("region", {
+      name: "Notes for #finance",
+    });
+    expect(screen.queryByRole("listbox", { name: "Notes" })).toBeNull();
+    await within(relation).findByText("ask @lina #finance");
+    expect(fake.of("relations.query")).toEqual([
+      { targetKind: "project", targetKey: "finance" },
+    ]);
+
+    // Enter on the bullet: PLAN opens with the caret on body line 1.
+    press("Enter", {}, within(relation).getByRole("listbox"));
+    await waitFor(() => {
+      expect(markdownOf(screen.getByLabelText("Note body"))).toBe(
+        "intro\n- ask @lina #finance",
+      );
+    });
+    await waitFor(() => {
+      const { state } = editorOf(screen.getByLabelText("Note body"));
+      expect(state.selection.$from.parent.textContent).toBe("ask  ");
+    });
+
+    // Esc in the relation view returns to the inbox list.
+    press("Escape", {}, within(relation).getByRole("listbox"));
+    expect(await screen.findByRole("listbox", { name: "Notes" })).toBeTruthy();
+    expect(
+      screen.queryByRole("region", { name: "Notes for #finance" }),
+    ).toBeNull();
+    expect(fake.of("note.update")).toHaveLength(0);
+  });
+
+  it("the Inbox rail item leaves a relation view for the full list", async () => {
+    const fake = makeShellFake([note(5, "Tagged", "see #finance")]);
+    fake.on("relations.query", () => ({ blocks: [], notes: [] }));
+    await mount(fake);
+    const body = await screen.findByLabelText("Note body");
+    await waitFor(() => {
+      expect(markdownOf(body)).toBe("see #finance");
+    });
+    const { view } = editorOf(body);
+    let chipAt = -1;
+    view.state.doc.descendants((n, at) => {
+      if (n.type.name === "mention") chipAt = at;
+    });
+    const chip = view.state.doc.nodeAt(chipAt);
+    if (!chip) throw new Error("no chip");
+    act(() => {
+      view.someProp("handleClickOn", (f) =>
+        f(view, chipAt, chip, chipAt, new MouseEvent("click"), true),
+      );
+    });
+    await screen.findByRole("region", { name: "Notes for #finance" });
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Main" })).getByRole(
+        "button",
+        { name: "Inbox" },
+      ),
+    );
+    expect(await screen.findByRole("listbox", { name: "Notes" })).toBeTruthy();
+    expect(
+      screen.queryByRole("region", { name: "Notes for #finance" }),
+    ).toBeNull();
+  });
+});
+
+describe("note colors through the shell (F4–F7)", () => {
+  const STANDUP = note(3, "Standup", "standup body", {
+    meta: { color: "orange" },
+  });
+  const TRIP = note(2, "Trip", "trip body", { meta: { color: "green" } });
+  const GROCERY = note(1, "Grocery", "grocery body");
+  const colored = () => makeShellFake([GROCERY, TRIP, STANDUP]);
+  const chips = () => screen.getByRole("group", { name: "Filter by color" });
+  const chip = (name: string) => within(chips()).getByRole("button", { name });
+  const colorButton = (name: string) =>
+    screen.findByRole("button", { name: `Color: ${name}` });
+  const colorMenu = () => screen.findByRole("menu", { name: "Color" });
+
+  it("F4: chips above the list name the colors in use; one filters the list, All clears it", async () => {
+    await mount(colored());
+    expect(
+      within(chips())
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["All", "Orange", "Green"]);
+    expect(chip("All").getAttribute("aria-pressed")).toBe("true");
+
+    fireEvent.click(chip("Green"));
+    await waitFor(() => {
+      expect(screen.getAllByRole("option")).toHaveLength(1);
+    });
+    expect(chip("Green").getAttribute("aria-pressed")).toBe("true");
+    expect(chip("All").getAttribute("aria-pressed")).toBe("false");
+    expect(selected()?.textContent).toContain("Trip");
+    expect(screen.getByRole("status", { name: "1 note" })).toBeTruthy();
+    expect(footer()).toContain("1 / 1");
+
+    fireEvent.click(chip("All"));
+    await waitFor(() => {
+      expect(screen.getAllByRole("option")).toHaveLength(3);
+    });
+  });
+
+  it("F4: opening a note the filter hides clears the filter, not the search", async () => {
+    const fake = colored();
+    await mount(fake);
+    const field = screen.getByRole<HTMLInputElement>("textbox", {
+      name: "Search notes",
+    });
+    fireEvent.change(field, { target: { value: "body" } });
+    await waitFor(() => {
+      expect(screen.getAllByRole("option")).toHaveLength(3);
+    });
+    fireEvent.click(chip("Green"));
+    await waitFor(() => {
+      expect(screen.getAllByRole("option")).toHaveLength(1);
+    });
+
+    await openFromPalette("Standup");
+    await waitFor(() => {
+      expect(screen.getAllByRole("option")).toHaveLength(3);
+    });
+    expect(selected()?.textContent).toContain("Standup");
+    expect(chip("All").getAttribute("aria-pressed")).toBe("true");
+    expect(field.value).toBe("body");
+  });
+
+  it("F4: no chips while no note has a color", async () => {
+    await mount();
+    expect(screen.queryByRole("group", { name: "Filter by color" })).toBeNull();
+  });
+
+  it("F5: the header's color button names the color; C opens its menu from the list, and a digit picks", async () => {
+    const fake = await mount(colored());
+    const button = await colorButton("Orange");
+    expect(button.textContent).toContain("Orange");
+    expect(button.getAttribute("aria-haspopup")).toBe("menu");
+    expect(document.activeElement).toBe(listbox());
+
+    press("c");
+    const menu = await colorMenu();
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    const radios = within(menu).getAllByRole("menuitemradio");
+    const names = [
+      "Orange",
+      "Yellow",
+      "Green",
+      "Teal",
+      "Blue",
+      "Violet",
+      "Pink",
+      "Gray",
+      "No color",
+    ];
+    expect(radios).toHaveLength(names.length);
+    names.forEach((name, i) => {
+      expect(within(menu).getByRole("menuitemradio", { name })).toBe(radios[i]);
+      expect(radios[i]?.getAttribute("aria-keyshortcuts")).toBe(
+        String(i === 8 ? 0 : i + 1),
+      );
+    });
+    const orange = within(menu).getByRole("menuitemradio", { name: "Orange" });
+    expect(orange.getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement).toBe(orange);
+    expect(
+      within(menu).getByRole("menuitem", { name: "Rename colors…" }),
+    ).toBeTruthy();
+
+    press("6");
+    await waitFor(() => {
+      expect(fake.of("note.set_color")).toEqual([
+        { id: STANDUP.id, color: "violet" },
+      ]);
+    });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(listbox());
+    await colorButton("Violet");
+    await waitFor(() => {
+      expect(
+        screen.getByRole("option", { name: /Standup ?, Violet/ }),
+      ).toBeTruthy();
+    });
+    // A color is not an edit: the note keeps its date and its place.
+    expect(fake.noteOf(STANDUP.id).updatedAt).toBe(STANDUP.updatedAt);
+    expect(screen.getAllByRole("option")[0]?.textContent).toContain("Standup");
+  });
+
+  it("F5: Esc closes the menu and focus goes back to the button; 0 clears the color", async () => {
+    const fake = await mount(colored());
+    const button = await colorButton("Orange");
+    fireEvent.click(button);
+    const menu = await colorMenu();
+    press("ArrowDown");
+    expect(document.activeElement).toBe(
+      within(menu).getByRole("menuitemradio", { name: "Yellow" }),
+    );
+    press("Escape");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(button);
+    expect(rail("Inbox").getAttribute("aria-current")).toBe("page");
+
+    fireEvent.click(button);
+    await colorMenu();
+    press("0");
+    await waitFor(() => {
+      expect(fake.of("note.set_color")).toEqual([
+        { id: STANDUP.id, color: null },
+      ]);
+    });
+    const unset = await screen.findByRole("button", { name: "Color" });
+    expect(unset.textContent).toContain("Color");
+  });
+
+  it("F5: C does nothing while typing", async () => {
+    await mount(colored());
+    const title = await screen.findByLabelText("Note title");
+    title.focus();
+    press("c");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("F6: the row menu colors the right-clicked note, which keeps its place", async () => {
+    const fake = await mount(colored());
+    fireEvent.contextMenu(screen.getByRole("option", { name: /Grocery/ }), {
+      clientX: 100,
+      clientY: 100,
+    });
+    const menu = screen.getByRole("menu", { name: "Actions for Grocery" });
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Teal" }));
+    await waitFor(() => {
+      expect(fake.of("note.set_color")).toEqual([
+        { id: GROCERY.id, color: "teal" },
+      ]);
+    });
+    await waitFor(() => {
+      expect(
+        screen.getByRole("option", { name: /Grocery ?, Teal/ }),
+      ).toBeTruthy();
+    });
+    expect(chip("Teal")).toBeTruthy();
+    expect(screen.getAllByRole("option").map((o) => o.id)).toEqual(
+      [STANDUP, TRIP, GROCERY].map((n) => `shell-note-${n.id}`),
+    );
+  });
+
+  it("F7: Rename colors… opens Settings → Colors; a name is saved and shows everywhere at once, an empty one falls back", async () => {
+    const fake = await mount(colored());
+    press("c");
+    fireEvent.click(
+      within(await colorMenu()).getByRole("menuitem", {
+        name: "Rename colors…",
+      }),
+    );
+    await waitFor(() => {
+      expect(
+        screen
+          .getByRole("tab", { name: "Colors" })
+          .getAttribute("aria-selected"),
+      ).toBe("true");
+    });
+    const fields = screen.getAllByRole("textbox", { name: / name$/ });
+    expect(fields.map((f) => f.getAttribute("aria-label"))).toEqual([
+      "Orange name",
+      "Yellow name",
+      "Green name",
+      "Teal name",
+      "Blue name",
+      "Violet name",
+      "Pink name",
+      "Gray name",
+    ]);
+    expect(fields.map((f) => (f as HTMLInputElement).placeholder)).toEqual([
+      "Orange",
+      "Yellow",
+      "Green",
+      "Teal",
+      "Blue",
+      "Violet",
+      "Pink",
+      "Gray",
+    ]);
+    expect(document.querySelectorAll(".shell-colors-swatch")).toHaveLength(8);
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Orange name" }), {
+      target: { value: "Q1 launch" },
+    });
+    await waitFor(() => {
+      expect(fake.settings.colorNames).toEqual({ orange: "Q1 launch" });
+    });
+    press("1", mod);
+    await colorButton("Q1 launch");
+    expect(chip("Q1 launch")).toBeTruthy();
+    expect(
+      screen.getByRole("option", { name: /Standup ?, Q1 launch/ }),
+    ).toBeTruthy();
+
+    press(",", mod);
+    fireEvent.change(
+      await screen.findByRole("textbox", { name: "Orange name" }),
+      { target: { value: "" } },
+    );
+    await waitFor(() => {
+      expect(fake.settings.colorNames).toEqual({ orange: "" });
+    });
+    press("1", mod);
+    await colorButton("Orange");
+  });
+});

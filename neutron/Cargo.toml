@@ -1,0 +1,19 @@
+# Virtual workspace for the Neutron Rust side (Task 5, AD-4).
+#
+# Members: the Tauri host app and the `xtask` codegen helper. Run codegen with:
+#   cargo xtask gen-contracts [--check]
+# (alias defined in .cargo/config.toml)
+[workspace]
+members = ["host/tauri/src-tauri", "host/tauri/xtask"]
+resolver = "2"
+
+# Release profile optimized for cold start and RAM (task 3.3).
+# LTO + single codegen unit + panic=abort + strip: smaller, faster binary.
+# (Lives on the workspace root: profiles set in a member manifest are
+# ignored with a warning.)
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = 3
+panic = "abort"
+strip = true

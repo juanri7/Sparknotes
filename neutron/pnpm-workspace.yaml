@@ -1,0 +1,8 @@
+packages:
+  - "contracts"
+  - "core"
+  - "ports"
+  - "ui"
+  - "ui/*"
+  - "bench"
+  - "host/tauri"

@@ -1,0 +1,62 @@
+{
+  "notes": [
+    {
+      "id": "n1",
+      "title": "Q3 planning",
+      "body": "Discuss roadmap and hiring for q3.",
+      "tags": ["work"]
+    },
+    {
+      "id": "n2",
+      "title": "Grocery list",
+      "body": "eggs, milk, sourdough bread",
+      "tags": ["personal"]
+    },
+    {
+      "id": "n3",
+      "title": "Meeting notes",
+      "body": "Q3 planning follow-up with the team",
+      "tags": ["work"]
+    },
+    {
+      "id": "n4",
+      "title": "Book ideas",
+      "body": "A novel about a lighthouse keeper",
+      "tags": []
+    },
+    {
+      "id": "n5",
+      "title": "PLANNING doc",
+      "body": "uppercase title test",
+      "tags": []
+    },
+    {
+      "id": "n6",
+      "title": "retrospective",
+      "body": "What went well in Q3",
+      "tags": ["work"]
+    },
+    {
+      "id": "n7",
+      "title": "",
+      "body": "untitled body mentions q3 once",
+      "tags": []
+    },
+    {
+      "id": "n8",
+      "title": "another",
+      "body": "nothing relevant here",
+      "tags": ["misc"]
+    }
+  ],
+  "queries": [
+    { "q": "", "expect": ["n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8"] },
+    { "q": "q3", "expect": ["n1", "n3", "n6", "n7"] },
+    { "q": "Q3", "expect": ["n1", "n3", "n6", "n7"] },
+    { "q": "planning", "expect": ["n1", "n3", "n5"] },
+    { "q": "q3 planning", "expect": ["n1", "n3"] },
+    { "q": "lighthouse", "expect": ["n4"] },
+    { "q": "sourdough", "expect": ["n2"] },
+    { "q": "zzz-no-match", "expect": [] }
+  ]
+}

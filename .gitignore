@@ -1,0 +1,48 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+dev-debug.log
+
+# Dependency directories
+node_modules/
+
+# Environment variables
+.env
+
+# Editor directories and files
+.idea
+.vscode
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# OS specific
+.DS_Store
+
+# Build outputs
+dist/
+dist-schema/
+
+# Rust build output
+/target/
+neutron/target/
+# Tauri build-script output (regenerated on every build)
+neutron/host/tauri/src-tauri/gen/
+
+# minisign update-feed keys (task 17, CAP-18) — NEVER commit secret keys.
+*.key
+update-*.key
+!update-test-public.key
+.pyc
+
+# Build artifacts tsc/vite leave beside sources
+*.js.map
+*.d.ts.map
+
+# Design-tool cache (also keeps it out of prettier, which reads this file)
+.impeccable/

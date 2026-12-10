@@ -1,0 +1,23 @@
+{
+  "description": "Neutron IPC contracts: commands, events, schemas, NeutronError (AD-4)",
+  "exports": {
+    ".": "./src/index.ts",
+    "./lite": "./src/lite.ts"
+  },
+  "main": "./src/index.ts",
+  "name": "@neutron/contracts",
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "gen:schema": "pnpm --workspace-root gen:contracts-schema"
+  },
+  "types": "./src/index.ts",
+  "version": "0.1.0",
+  "dependencies": {
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1"
+  }
+}

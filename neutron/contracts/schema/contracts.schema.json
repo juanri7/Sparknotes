@@ -1,0 +1,3837 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "NeutronContracts",
+  "description": "Typed IPC contracts between Neutron web views and the host (AD-4). Commands are <domain>.<verb> and return Result<T, NeutronError>; events are <domain>.<pastParticiple> and are additive-only.",
+  "ipcVersion": 1,
+  "definitions": {
+    "Ulid": {
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+      "title": "Ulid",
+      "description": "Crockford base32 ULID"
+    },
+    "Note": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/Ulid"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "title": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+          "title": "DateTime"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+          "title": "DateTime"
+        },
+        "meta": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "id",
+        "rev",
+        "title",
+        "body",
+        "tags",
+        "createdAt",
+        "updatedAt"
+      ],
+      "additionalProperties": false,
+      "title": "Note",
+      "description": "A note (EP-2: meta is the schemaless escape hatch)"
+    },
+    "NoteHit": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/Ulid"
+        },
+        "title": {
+          "type": "string"
+        },
+        "snippet": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+          "title": "DateTime"
+        },
+        "score": {
+          "type": "number"
+        }
+      },
+      "required": ["id", "title", "snippet", "updatedAt"],
+      "additionalProperties": false,
+      "title": "NoteHit"
+    },
+    "DeletedNote": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/Ulid"
+        },
+        "title": {
+          "type": "string"
+        },
+        "snippet": {
+          "type": "string"
+        },
+        "deletedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+          "title": "DateTime"
+        },
+        "daysRemaining": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": ["id", "title", "snippet", "deletedAt", "daysRemaining"],
+      "additionalProperties": false,
+      "title": "DeletedNote"
+    },
+    "AttachmentMime": {
+      "type": "string",
+      "enum": ["image/png", "image/jpeg", "image/webp", "image/gif"],
+      "title": "AttachmentMime"
+    },
+    "AttachmentInfo": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/Ulid"
+        },
+        "noteId": {
+          "$ref": "#/definitions/Ulid"
+        },
+        "mime": {
+          "$ref": "#/definitions/AttachmentMime"
+        },
+        "byteSize": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "width": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "height": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+          "title": "DateTime"
+        }
+      },
+      "required": [
+        "id",
+        "noteId",
+        "mime",
+        "byteSize",
+        "sha256",
+        "url",
+        "createdAt"
+      ],
+      "additionalProperties": false,
+      "title": "AttachmentInfo"
+    },
+    "ProposalStatus": {
+      "type": "string",
+      "enum": ["pending", "running", "ready", "applied", "cancelled", "failed"],
+      "title": "ProposalStatus"
+    },
+    "ProviderKind": {
+      "type": "string",
+      "enum": ["acp", "byok"],
+      "title": "ProviderKind"
+    },
+    "ProviderAuthScheme": {
+      "type": "string",
+      "enum": ["bearer", "x-api-key"],
+      "title": "ProviderAuthScheme"
+    },
+    "ProviderInfo": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "$ref": "#/definitions/ProviderKind"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "baseUrl": {
+          "type": "string",
+          "format": "uri"
+        },
+        "model": {
+          "type": "string"
+        },
+        "authScheme": {
+          "$ref": "#/definitions/ProviderAuthScheme"
+        },
+        "hasKey": {
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["id", "kind", "name", "hasKey"],
+      "additionalProperties": false,
+      "title": "ProviderInfo"
+    },
+    "HotkeyBinding": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "action": {
+          "type": "string",
+          "enum": ["capture.quick", "app.toggle"]
+        },
+        "keys": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["id", "action", "keys"],
+      "additionalProperties": false,
+      "title": "HotkeyBinding"
+    },
+    "Appearance": {
+      "type": "object",
+      "properties": {
+        "textStep": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "density": {
+          "type": "string",
+          "enum": ["comfortable", "compact"]
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark", "system"]
+        },
+        "skin": {
+          "type": "string",
+          "enum": ["gallery", "instrument"]
+        }
+      },
+      "additionalProperties": false,
+      "title": "Appearance"
+    },
+    "NoteColor": {
+      "type": "string",
+      "enum": [
+        "orange",
+        "yellow",
+        "green",
+        "teal",
+        "blue",
+        "violet",
+        "pink",
+        "gray"
+      ],
+      "title": "NoteColor"
+    },
+    "ColorNames": {
+      "type": "object",
+      "properties": {
+        "orange": {
+          "type": "string"
+        },
+        "yellow": {
+          "type": "string"
+        },
+        "green": {
+          "type": "string"
+        },
+        "teal": {
+          "type": "string"
+        },
+        "blue": {
+          "type": "string"
+        },
+        "violet": {
+          "type": "string"
+        },
+        "pink": {
+          "type": "string"
+        },
+        "gray": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "title": "ColorNames"
+    },
+    "MotionPreference": {
+      "type": "string",
+      "enum": ["system", "reduced"],
+      "title": "MotionPreference"
+    },
+    "Settings": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "number",
+          "const": 1
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "hotkeys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HotkeyBinding"
+          }
+        },
+        "timezone": {
+          "type": "string"
+        },
+        "providers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ProviderInfo"
+          }
+        },
+        "carryoverCompletedAt": {
+          "type": "string"
+        },
+        "onboardingCompletedAt": {
+          "type": "string"
+        },
+        "githubRepo": {
+          "type": "string"
+        },
+        "appearance": {
+          "$ref": "#/definitions/Appearance"
+        },
+        "motion": {
+          "$ref": "#/definitions/MotionPreference"
+        },
+        "defaultProviderId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "companion": {
+          "$ref": "#/definitions/Companion"
+        },
+        "colorNames": {
+          "$ref": "#/definitions/ColorNames"
+        }
+      },
+      "required": ["version", "rev", "hotkeys", "providers"],
+      "additionalProperties": false,
+      "title": "Settings"
+    },
+    "SettingsPatch": {
+      "type": "object",
+      "properties": {
+        "hotkeys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HotkeyBinding"
+          }
+        },
+        "timezone": {
+          "type": "string"
+        },
+        "onboardingCompletedAt": {
+          "type": "string"
+        },
+        "carryoverCompletedAt": {
+          "type": "string"
+        },
+        "appearance": {
+          "$ref": "#/definitions/Appearance"
+        },
+        "motion": {
+          "$ref": "#/definitions/MotionPreference"
+        },
+        "defaultProviderId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "companion": {
+          "$ref": "#/definitions/Companion"
+        },
+        "colorNames": {
+          "$ref": "#/definitions/ColorNames"
+        }
+      },
+      "additionalProperties": false,
+      "title": "SettingsPatch"
+    },
+    "PlatformInfo": {
+      "type": "object",
+      "properties": {
+        "os": {
+          "type": "string",
+          "enum": ["macos", "windows"]
+        },
+        "arch": {
+          "type": "string",
+          "enum": ["aarch64", "x86_64"]
+        },
+        "appVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "modGlyphs": {
+          "$ref": "#/definitions/ModGlyphs"
+        },
+        "trayName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "credentialStoreName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "windowControlsSide": {
+          "type": "string",
+          "enum": ["left", "right"]
+        },
+        "hasMacHotkeyOnboarding": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "os",
+        "arch",
+        "appVersion",
+        "modGlyphs",
+        "trayName",
+        "credentialStoreName",
+        "windowControlsSide",
+        "hasMacHotkeyOnboarding"
+      ],
+      "additionalProperties": false,
+      "title": "PlatformInfo"
+    },
+    "AccessibilityStatus": {
+      "type": "string",
+      "enum": ["granted", "denied", "not_applicable"],
+      "title": "AccessibilityStatus"
+    },
+    "UpdateLeaseKind": {
+      "type": "string",
+      "enum": ["capture", "review"],
+      "title": "UpdateLeaseKind"
+    },
+    "UpdateState": {
+      "type": "string",
+      "enum": [
+        "idle",
+        "checking",
+        "available",
+        "downloading",
+        "staged",
+        "applying",
+        "failed"
+      ],
+      "title": "UpdateState"
+    },
+    "UpdateStatus": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "$ref": "#/definitions/UpdateState"
+        },
+        "currentVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "latestVersion": {
+          "type": "string"
+        },
+        "stagedVersion": {
+          "type": "string"
+        },
+        "busyLeaseCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "enrichBusy": {
+          "type": "boolean"
+        },
+        "rollbackAvailable": {
+          "type": "boolean"
+        },
+        "lastCheckAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+          "title": "DateTime"
+        },
+        "error": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "currentVersion",
+        "busyLeaseCount",
+        "enrichBusy",
+        "rollbackAvailable"
+      ],
+      "additionalProperties": false,
+      "title": "UpdateStatus"
+    },
+    "NeutronError": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/NotFoundError"
+        },
+        {
+          "$ref": "#/definitions/StaleProposalError"
+        },
+        {
+          "$ref": "#/definitions/IoFailedError"
+        },
+        {
+          "$ref": "#/definitions/DiskFullError"
+        },
+        {
+          "$ref": "#/definitions/SecretUnavailableError"
+        },
+        {
+          "$ref": "#/definitions/ProviderAuthError"
+        },
+        {
+          "$ref": "#/definitions/ProviderRateLimitedError"
+        },
+        {
+          "$ref": "#/definitions/ProviderUnreachableError"
+        },
+        {
+          "$ref": "#/definitions/EgressDeniedError"
+        },
+        {
+          "$ref": "#/definitions/AgentNotInstalledError"
+        },
+        {
+          "$ref": "#/definitions/AgentCrashedError"
+        },
+        {
+          "$ref": "#/definitions/AgentTimeoutError"
+        },
+        {
+          "$ref": "#/definitions/CancelledError"
+        },
+        {
+          "$ref": "#/definitions/HotkeyTakenError"
+        },
+        {
+          "$ref": "#/definitions/PermissionRequiredError"
+        },
+        {
+          "$ref": "#/definitions/LegacyUnreadableError"
+        },
+        {
+          "$ref": "#/definitions/UpdateFailedError"
+        },
+        {
+          "$ref": "#/definitions/UpdateBusyError"
+        }
+      ],
+      "title": "NeutronError"
+    },
+    "NotFoundError": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "type": "string",
+          "const": "not_found"
+        },
+        "resource": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": ["class", "resource"],
+      "additionalProperties": false,
+      "title": "NotFoundError"
+    },
+    "StaleProposalError": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "type": "string",
+          "const": "stale_proposal"
+        },
+        "expectedRev": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "actualRev": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "noteId": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": ["class", "expectedRev", "actualRev"],
+      "additionalProperties": false,
+      "title": "StaleProposalError"
+    },
+    "IoFailedError": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "type": "string",
+          "const": "io_failed"
+        },
+        "op": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": ["class", "op"],
+      "additionalProperties": false,
+      "title": "IoFailedError"
+    },
+    "DiskFullError": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "type": "string",
+          "const": "disk_full"
+        },
+        "path": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": ["class"],
+      "additionalProperties": false,
+      "title": "DiskFullError"
+    },
+    "SecretUnavailableError": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "type": "string",
+          "const": "secret_unavailable"
+        },
+        "key": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": ["class", "key"],
+      "additionalProperties": false,
+      "title": "SecretUnavailableError"
+    },
+    "ProviderAuthError": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "type": "string",
+          "const": "provider_auth"
+        },
+        "providerId": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": ["class", "providerId"],
+      "additionalProperties": false,
+      "title": "ProviderAuthError"
+    },
+    "ProviderRateLimitedError": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "type": "string",
+          "const": "provider_rate_limited"
+        },
+        "providerId": {
+          "type": "string"
+        },
+        "retryAfterMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": ["class", "providerId"],
+      "additionalProperties": false,
+      "title": "ProviderRateLimitedError"
+    },
+    "ProviderUnreachableError": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "type": "string",
+          "const": "provider_unreachable"
+        },
+        "providerId": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": ["class", "providerId"],
+      "additionalProperties": false,
+      "title": "ProviderUnreachableError"
+    },
+    "EgressDeniedError": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "type": "string",
+          "const": "egress_denied"
+        },
+        "url": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": ["class", "url"],
+      "additionalProperties": false,
+      "title": "EgressDeniedError"
+    },
+    "AgentNotInstalledError": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "type": "string",
+          "const": "agent_not_installed"
+        },
+        "agentId": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": ["class", "agentId"],
+      "additionalProperties": false,
+      "title": "AgentNotInstalledError"
+    },
+    "AgentCrashedError": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "type": "string",
+          "const": "agent_crashed"
+        },
+        "agentId": {
+          "type": "string"
+        },
+        "exitCode": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": ["class", "agentId"],
+      "additionalProperties": false,
+      "title": "AgentCrashedError"
+    },
+    "AgentTimeoutError": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "type": "string",
+          "const": "agent_timeout"
+        },
+        "agentId": {
+          "type": "string"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": ["class", "agentId", "timeoutMs"],
+      "additionalProperties": false,
+      "title": "AgentTimeoutError"
+    },
+    "CancelledError": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "type": "string",
+          "const": "cancelled"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": ["class"],
+      "additionalProperties": false,
+      "title": "CancelledError"
+    },
+    "HotkeyTakenError": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "type": "string",
+          "const": "hotkey_taken"
+        },
+        "binding": {
+          "type": "string"
+        },
+        "takenBy": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": ["class", "binding"],
+      "additionalProperties": false,
+      "title": "HotkeyTakenError"
+    },
+    "PermissionRequiredError": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "type": "string",
+          "const": "permission_required"
+        },
+        "permission": {
+          "type": "string",
+          "enum": [
+            "accessibility",
+            "automation",
+            "keychain",
+            "microphone",
+            "screen_recording"
+          ]
+        },
+        "os": {
+          "type": "string",
+          "enum": ["macos", "windows"]
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": ["class", "permission", "os"],
+      "additionalProperties": false,
+      "title": "PermissionRequiredError"
+    },
+    "LegacyUnreadableError": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "type": "string",
+          "const": "legacy_unreadable"
+        },
+        "path": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": ["class"],
+      "additionalProperties": false,
+      "title": "LegacyUnreadableError"
+    },
+    "UpdateFailedError": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "type": "string",
+          "const": "update_failed"
+        },
+        "version": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": ["class"],
+      "additionalProperties": false,
+      "title": "UpdateFailedError"
+    },
+    "UpdateBusyError": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "type": "string",
+          "const": "update_busy"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": ["class"],
+      "additionalProperties": false,
+      "title": "UpdateBusyError"
+    },
+    "NoteCreateRequest": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["body"],
+      "additionalProperties": false,
+      "title": "NoteCreateRequest"
+    },
+    "NoteCreateResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/Note"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "NoteCreateResponse"
+    },
+    "NoteGetRequest": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/Ulid"
+        }
+      },
+      "required": ["id"],
+      "additionalProperties": false,
+      "title": "NoteGetRequest"
+    },
+    "NoteGetResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/Note"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "NoteGetResponse"
+    },
+    "NoteListRequest": {
+      "type": "object",
+      "properties": {
+        "tag": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "cursor": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "title": "NoteListRequest"
+    },
+    "NoteListResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "notes": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/Note"
+                  }
+                },
+                "nextCursor": {
+                  "type": "string"
+                }
+              },
+              "required": ["notes"],
+              "additionalProperties": false,
+              "title": "NoteListValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "NoteListResponse"
+    },
+    "NoteUpdateRequest": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/Ulid"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "title": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["id", "rev"],
+      "additionalProperties": false,
+      "title": "NoteUpdateRequest"
+    },
+    "NoteUpdateResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/Note"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "NoteUpdateResponse"
+    },
+    "NoteSetColorRequest": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/Ulid"
+        },
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/NoteColor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["id", "color"],
+      "additionalProperties": false,
+      "title": "NoteSetColorRequest"
+    },
+    "NoteSet_colorResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/Note"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "NoteSet_colorResponse"
+    },
+    "IdRef": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/Ulid"
+        }
+      },
+      "required": ["id"],
+      "additionalProperties": false,
+      "title": "IdRef"
+    },
+    "NoteDeleteResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/IdRef"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "NoteDeleteResponse"
+    },
+    "NoteRestoreResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/IdRef"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "NoteRestoreResponse"
+    },
+    "Empty": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false,
+      "title": "Empty"
+    },
+    "NoteList_deletedResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "notes": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/DeletedNote"
+                  }
+                }
+              },
+              "required": ["notes"],
+              "additionalProperties": false,
+              "title": "NoteListDeletedValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "NoteList_deletedResponse"
+    },
+    "NotePurgeRequest": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/Ulid"
+        },
+        "all": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "title": "NotePurgeRequest",
+      "description": "Hard-delete one soft-deleted note by id, or all soft-deleted notes when all is true"
+    },
+    "NotePurgeResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "purged": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": ["purged"],
+              "additionalProperties": false,
+              "title": "NotePurgeValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "NotePurgeResponse"
+    },
+    "NoteSearchRequest": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 1
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": ["query"],
+      "additionalProperties": false,
+      "title": "NoteSearchRequest"
+    },
+    "NoteSearchResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "results": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/NoteHit"
+                  }
+                },
+                "total": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": ["results", "total"],
+              "additionalProperties": false,
+              "title": "NoteSearchValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "NoteSearchResponse"
+    },
+    "NoteCountRequest": {
+      "type": "object",
+      "properties": {
+        "tag": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "title": "NoteCountRequest"
+    },
+    "NoteCountResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": ["count"],
+              "additionalProperties": false,
+              "title": "NoteCountValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "NoteCountResponse"
+    },
+    "AttachmentPutRequest": {
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "$ref": "#/definitions/Ulid"
+        },
+        "mime": {
+          "$ref": "#/definitions/AttachmentMime"
+        },
+        "dataBase64": {
+          "type": "string",
+          "minLength": 1
+        },
+        "width": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "height": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": ["noteId", "mime", "dataBase64"],
+      "additionalProperties": false,
+      "title": "AttachmentPutRequest"
+    },
+    "AttachmentPutResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "$ref": "#/definitions/Ulid"
+                },
+                "url": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "mime": {
+                  "$ref": "#/definitions/AttachmentMime"
+                },
+                "byteSize": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "width": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "height": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": ["id", "url", "mime", "byteSize"],
+              "additionalProperties": false,
+              "title": "AttachmentPutValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "AttachmentPutResponse"
+    },
+    "AttachmentListRequest": {
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "$ref": "#/definitions/Ulid"
+        }
+      },
+      "required": ["noteId"],
+      "additionalProperties": false,
+      "title": "AttachmentListRequest"
+    },
+    "AttachmentListResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "attachments": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/AttachmentInfo"
+                  }
+                }
+              },
+              "required": ["attachments"],
+              "additionalProperties": false,
+              "title": "AttachmentListValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "AttachmentListResponse"
+    },
+    "AttachmentDeleteRequest": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/Ulid"
+        }
+      },
+      "required": ["id"],
+      "additionalProperties": false,
+      "title": "AttachmentDeleteRequest"
+    },
+    "AttachmentDeleteResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "$ref": "#/definitions/Ulid"
+                },
+                "deleted": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["id", "deleted"],
+              "additionalProperties": false,
+              "title": "AttachmentDeleteValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "AttachmentDeleteResponse"
+    },
+    "RelationsSuggestRequest": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/definitions/RelationKind"
+        },
+        "prefix": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": ["kind", "prefix"],
+      "additionalProperties": false,
+      "title": "RelationsSuggestRequest",
+      "description": "Suggest tags, people or notes whose key (or note title) matches the typed prefix"
+    },
+    "RelationsSuggestResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "noteId": {
+                        "$ref": "#/definitions/Ulid"
+                      }
+                    },
+                    "required": ["key", "label", "count"],
+                    "additionalProperties": false,
+                    "title": "RelationSuggestion"
+                  }
+                }
+              },
+              "required": ["items"],
+              "additionalProperties": false,
+              "title": "RelationsSuggestValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "RelationsSuggestResponse"
+    },
+    "RelationsQueryRequest": {
+      "type": "object",
+      "properties": {
+        "targetKind": {
+          "$ref": "#/definitions/RelationKind"
+        },
+        "targetKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": ["targetKind", "targetKey"],
+      "additionalProperties": false,
+      "title": "RelationsQueryRequest"
+    },
+    "RelationsQueryResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "notes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "noteId": {
+                        "$ref": "#/definitions/Ulid"
+                      },
+                      "noteTitle": {
+                        "type": "string"
+                      },
+                      "updatedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                        "title": "DateTime"
+                      }
+                    },
+                    "required": ["noteId", "noteTitle", "updatedAt"],
+                    "additionalProperties": false,
+                    "title": "RelatedNote"
+                  }
+                },
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "noteId": {
+                        "$ref": "#/definitions/Ulid"
+                      },
+                      "noteTitle": {
+                        "type": "string"
+                      },
+                      "blockIndex": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "blockSnippet": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "noteId",
+                      "noteTitle",
+                      "blockIndex",
+                      "blockSnippet"
+                    ],
+                    "additionalProperties": false,
+                    "title": "RelatedBlock"
+                  }
+                }
+              },
+              "required": ["notes", "blocks"],
+              "additionalProperties": false,
+              "title": "RelationsQueryValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "RelationsQueryResponse"
+    },
+    "CaptureSaveRequest": {
+      "type": "object",
+      "properties": {
+        "body": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["hotkey", "tray", "cli", "main"]
+        },
+        "tags": {
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "material": {
+          "type": "string",
+          "enum": ["clipboard", "selection"]
+        },
+        "enrich": {
+          "type": "boolean"
+        },
+        "attachments": {
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "mime": {
+                "$ref": "#/definitions/AttachmentMime"
+              },
+              "dataBase64": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": ["mime", "dataBase64"],
+            "additionalProperties": false,
+            "title": "CaptureAttachment"
+          }
+        }
+      },
+      "required": ["body"],
+      "additionalProperties": false,
+      "title": "CaptureSaveRequest"
+    },
+    "CaptureSaveResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "note": {
+                  "$ref": "#/definitions/Note"
+                },
+                "captureNumber": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": ["note", "captureNumber"],
+              "additionalProperties": false,
+              "title": "CaptureSaveValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "CaptureSaveResponse"
+    },
+    "CaptureStatsResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "lifetimeCaptures": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": ["lifetimeCaptures"],
+              "additionalProperties": false,
+              "title": "CaptureStatsValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "CaptureStatsResponse"
+    },
+    "CaptureDismissRequest": {
+      "type": "object",
+      "properties": {
+        "draftId": {
+          "$ref": "#/definitions/Ulid"
+        }
+      },
+      "additionalProperties": false,
+      "title": "CaptureDismissRequest"
+    },
+    "CaptureDismissResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "dismissed": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": ["dismissed"],
+              "additionalProperties": false,
+              "title": "CaptureDismissValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "CaptureDismissResponse"
+    },
+    "CaptureTuckRequest": {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false,
+      "title": "CaptureTuckRequest"
+    },
+    "CaptureTuckResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "tucked": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": ["tucked"],
+              "additionalProperties": false,
+              "title": "CaptureTuckValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "CaptureTuckResponse"
+    },
+    "CaptureSummonResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "summoned": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": ["summoned"],
+              "additionalProperties": false,
+              "title": "CaptureSummonValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "CaptureSummonResponse"
+    },
+    "TrayBlinkResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "blinked": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": ["blinked"],
+              "additionalProperties": false,
+              "title": "TrayBlinkValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "TrayBlinkResponse"
+    },
+    "MainPinRequest": {
+      "type": "object",
+      "properties": {
+        "pinned": {
+          "type": "boolean"
+        }
+      },
+      "required": ["pinned"],
+      "additionalProperties": false,
+      "title": "MainPinRequest"
+    },
+    "MainPinResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "pinned": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["pinned"],
+              "additionalProperties": false,
+              "title": "MainPinValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "MainPinResponse"
+    },
+    "SettingsGetResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/Settings"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "SettingsGetResponse"
+    },
+    "SettingsUpdateRequest": {
+      "type": "object",
+      "properties": {
+        "rev": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "patch": {
+          "$ref": "#/definitions/SettingsPatch"
+        }
+      },
+      "required": ["rev", "patch"],
+      "additionalProperties": false,
+      "title": "SettingsUpdateRequest"
+    },
+    "SettingsUpdateResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/Settings"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "SettingsUpdateResponse"
+    },
+    "HotkeyRebindRequest": {
+      "type": "object",
+      "properties": {
+        "bindings": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HotkeyBinding"
+          }
+        }
+      },
+      "required": ["bindings"],
+      "additionalProperties": false,
+      "title": "HotkeyRebindRequest",
+      "description": "N bindings (PF-2), not one"
+    },
+    "HotkeyRebindResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "bindings": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/HotkeyBinding"
+                  }
+                }
+              },
+              "required": ["bindings"],
+              "additionalProperties": false,
+              "title": "HotkeyRebindValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "HotkeyRebindResponse"
+    },
+    "AutostartSetRequest": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": ["enabled"],
+      "additionalProperties": false,
+      "title": "AutostartSetRequest"
+    },
+    "AutostartSetResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/AutostartValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "AutostartSetResponse"
+    },
+    "AutostartStatusResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/AutostartValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "AutostartStatusResponse"
+    },
+    "SystemOpenSettingsRequest": {
+      "type": "object",
+      "properties": {
+        "pane": {
+          "type": "string",
+          "enum": ["keyboard", "accessibility"]
+        }
+      },
+      "required": ["pane"],
+      "additionalProperties": false,
+      "title": "SystemOpenSettingsRequest"
+    },
+    "SystemOpen_settingsResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "opened": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["opened"],
+              "additionalProperties": false,
+              "title": "SystemOpenSettingsValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "SystemOpen_settingsResponse"
+    },
+    "SystemAccessibility_statusResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "$ref": "#/definitions/AccessibilityStatus"
+                }
+              },
+              "required": ["status"],
+              "additionalProperties": false,
+              "title": "SystemAccessibilityStatusValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "SystemAccessibility_statusResponse"
+    },
+    "SystemRestartResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "restarted": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": ["restarted"],
+              "additionalProperties": false,
+              "title": "SystemRestartValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "SystemRestartResponse"
+    },
+    "AppPlatformResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/PlatformInfo"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "AppPlatformResponse"
+    },
+    "UpdateCheckResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/UpdateStatus"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "UpdateCheckResponse"
+    },
+    "UpdateDownloadResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/UpdateStatus"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "UpdateDownloadResponse"
+    },
+    "UpdateStatusResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/UpdateStatus"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "UpdateStatusResponse"
+    },
+    "UpdateHoldRequest": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/definitions/UpdateLeaseKind"
+        }
+      },
+      "required": ["kind"],
+      "additionalProperties": false,
+      "title": "UpdateHoldRequest"
+    },
+    "UpdateHoldResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/UpdateStatus"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "UpdateHoldResponse"
+    },
+    "UpdateUnholdResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/UpdateStatus"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "UpdateUnholdResponse"
+    },
+    "UpdateApplyResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "applied": {
+                  "type": "boolean"
+                },
+                "deferredReason": {
+                  "type": "string"
+                }
+              },
+              "required": ["applied"],
+              "additionalProperties": false,
+              "title": "UpdateApplyValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "UpdateApplyResponse"
+    },
+    "UpdateDeferResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/UpdateStatus"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "UpdateDeferResponse"
+    },
+    "UpdateRollbackResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/UpdateStatus"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "UpdateRollbackResponse"
+    },
+    "SystemUninstallResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "uninstalled": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["uninstalled"],
+              "additionalProperties": false,
+              "title": "SystemUninstallValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "SystemUninstallResponse"
+    },
+    "ExportRunRequest": {
+      "type": "object",
+      "properties": {
+        "destDir": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["destDir"],
+      "additionalProperties": false,
+      "title": "ExportRunRequest"
+    },
+    "ExportRunResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "manifestPath": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "noteCount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "fileCount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": ["manifestPath", "noteCount", "fileCount"],
+              "additionalProperties": false,
+              "title": "ExportRunValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "ExportRunResponse"
+    },
+    "NoteChangedPayload": {
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "$ref": "#/definitions/Ulid"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "change": {
+          "type": "string",
+          "enum": ["created", "updated", "deleted"]
+        }
+      },
+      "required": ["noteId", "rev", "change"],
+      "additionalProperties": false,
+      "title": "NoteChangedPayload"
+    },
+    "ProposalChangedPayload": {
+      "type": "object",
+      "properties": {
+        "proposalId": {
+          "$ref": "#/definitions/Ulid"
+        },
+        "noteId": {
+          "$ref": "#/definitions/Ulid"
+        },
+        "status": {
+          "$ref": "#/definitions/ProposalStatus"
+        }
+      },
+      "required": ["proposalId", "noteId", "status"],
+      "additionalProperties": false,
+      "title": "ProposalChangedPayload"
+    },
+    "EnrichProgressPayload": {
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "$ref": "#/definitions/Ulid"
+        },
+        "stage": {
+          "type": "string",
+          "minLength": 1
+        },
+        "progress": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": ["noteId", "stage", "progress", "seq"],
+      "additionalProperties": false,
+      "title": "EnrichProgressPayload"
+    },
+    "EnrichDonePayload": {
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "$ref": "#/definitions/Ulid"
+        },
+        "runId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed", "failed", "cancelled"]
+        },
+        "proposalId": {
+          "$ref": "#/definitions/Ulid"
+        },
+        "error": {
+          "$ref": "#/definitions/NeutronError"
+        }
+      },
+      "required": ["noteId", "runId", "status"],
+      "additionalProperties": false,
+      "title": "EnrichDonePayload"
+    },
+    "CarryoverProgressPayload": {
+      "type": "object",
+      "properties": {
+        "phase": {
+          "type": "string",
+          "enum": ["notes", "settings", "keys", "verify"]
+        },
+        "completed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "currentId": {
+          "type": "string"
+        }
+      },
+      "required": ["phase", "completed", "total"],
+      "additionalProperties": false,
+      "title": "CarryoverProgressPayload"
+    },
+    "SettingsChangedPayload": {
+      "type": "object",
+      "properties": {
+        "rev": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": ["rev"],
+      "additionalProperties": false,
+      "title": "SettingsChangedPayload"
+    },
+    "HotkeyStatusPayload": {
+      "type": "object",
+      "properties": {
+        "bindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HotkeyBinding"
+          }
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "binding": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": ["binding", "reason"],
+            "additionalProperties": false,
+            "title": "HotkeyConflict"
+          }
+        }
+      },
+      "required": ["bindings", "conflicts"],
+      "additionalProperties": false,
+      "title": "HotkeyStatusPayload"
+    },
+    "CaptureSummonedPayload": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "enum": ["hotkey", "tray", "main"]
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": ["source"],
+      "additionalProperties": false,
+      "title": "CaptureSummonedPayload"
+    },
+    "MainToggledPayload": {
+      "type": "object",
+      "properties": {
+        "visible": {
+          "type": "boolean"
+        }
+      },
+      "required": ["visible"],
+      "additionalProperties": false,
+      "title": "MainToggledPayload"
+    },
+    "UpdateAvailablePayload": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["version"],
+      "additionalProperties": false,
+      "title": "UpdateAvailablePayload"
+    },
+    "UpdateProgressPayload": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "progress": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": ["version", "progress"],
+      "additionalProperties": false,
+      "title": "UpdateProgressPayload"
+    },
+    "UpdateReadyPayload": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["version"],
+      "additionalProperties": false,
+      "title": "UpdateReadyPayload"
+    },
+    "UpdateAppliedPayload": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "healthy": {
+          "type": "boolean"
+        }
+      },
+      "required": ["version", "healthy"],
+      "additionalProperties": false,
+      "title": "UpdateAppliedPayload"
+    },
+    "Companion": {
+      "type": "string",
+      "enum": ["mur", "tally"],
+      "title": "Companion"
+    },
+    "ModGlyphs": {
+      "type": "object",
+      "properties": {
+        "mod": {
+          "type": "string",
+          "minLength": 1
+        },
+        "alt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "shift": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["mod", "alt", "shift"],
+      "additionalProperties": false,
+      "title": "ModGlyphs"
+    },
+    "RelationKind": {
+      "type": "string",
+      "enum": ["project", "person", "note"],
+      "title": "RelationKind"
+    },
+    "AutostartValue": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": ["enabled"],
+      "additionalProperties": false,
+      "title": "AutostartValue"
+    }
+  },
+  "commands": {
+    "note.create": {
+      "request": {
+        "$ref": "#/definitions/NoteCreateRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/NoteCreateResponse"
+      }
+    },
+    "note.get": {
+      "request": {
+        "$ref": "#/definitions/NoteGetRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/NoteGetResponse"
+      }
+    },
+    "note.list": {
+      "request": {
+        "$ref": "#/definitions/NoteListRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/NoteListResponse"
+      }
+    },
+    "note.update": {
+      "request": {
+        "$ref": "#/definitions/NoteUpdateRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/NoteUpdateResponse"
+      }
+    },
+    "note.set_color": {
+      "request": {
+        "$ref": "#/definitions/NoteSetColorRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/NoteSet_colorResponse"
+      }
+    },
+    "note.delete": {
+      "request": {
+        "$ref": "#/definitions/IdRef"
+      },
+      "response": {
+        "$ref": "#/definitions/NoteDeleteResponse"
+      }
+    },
+    "note.restore": {
+      "request": {
+        "$ref": "#/definitions/IdRef"
+      },
+      "response": {
+        "$ref": "#/definitions/NoteRestoreResponse"
+      }
+    },
+    "note.list_deleted": {
+      "request": {
+        "$ref": "#/definitions/Empty"
+      },
+      "response": {
+        "$ref": "#/definitions/NoteList_deletedResponse"
+      }
+    },
+    "note.purge": {
+      "request": {
+        "$ref": "#/definitions/NotePurgeRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/NotePurgeResponse"
+      }
+    },
+    "note.search": {
+      "request": {
+        "$ref": "#/definitions/NoteSearchRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/NoteSearchResponse"
+      }
+    },
+    "note.count": {
+      "request": {
+        "$ref": "#/definitions/NoteCountRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/NoteCountResponse"
+      }
+    },
+    "attachment.put": {
+      "request": {
+        "$ref": "#/definitions/AttachmentPutRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/AttachmentPutResponse"
+      }
+    },
+    "attachment.list": {
+      "request": {
+        "$ref": "#/definitions/AttachmentListRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/AttachmentListResponse"
+      }
+    },
+    "attachment.delete": {
+      "request": {
+        "$ref": "#/definitions/AttachmentDeleteRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/AttachmentDeleteResponse"
+      }
+    },
+    "relations.suggest": {
+      "request": {
+        "$ref": "#/definitions/RelationsSuggestRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/RelationsSuggestResponse"
+      }
+    },
+    "relations.query": {
+      "request": {
+        "$ref": "#/definitions/RelationsQueryRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/RelationsQueryResponse"
+      }
+    },
+    "capture.save": {
+      "request": {
+        "$ref": "#/definitions/CaptureSaveRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/CaptureSaveResponse"
+      }
+    },
+    "capture.stats": {
+      "request": {
+        "$ref": "#/definitions/Empty"
+      },
+      "response": {
+        "$ref": "#/definitions/CaptureStatsResponse"
+      }
+    },
+    "capture.dismiss": {
+      "request": {
+        "$ref": "#/definitions/CaptureDismissRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/CaptureDismissResponse"
+      }
+    },
+    "capture.tuck": {
+      "request": {
+        "$ref": "#/definitions/CaptureTuckRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/CaptureTuckResponse"
+      }
+    },
+    "capture.summon": {
+      "request": {
+        "$ref": "#/definitions/Empty"
+      },
+      "response": {
+        "$ref": "#/definitions/CaptureSummonResponse"
+      }
+    },
+    "tray.blink": {
+      "request": {
+        "$ref": "#/definitions/Empty"
+      },
+      "response": {
+        "$ref": "#/definitions/TrayBlinkResponse"
+      }
+    },
+    "main.pin": {
+      "request": {
+        "$ref": "#/definitions/MainPinRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/MainPinResponse"
+      }
+    },
+    "settings.get": {
+      "request": {
+        "$ref": "#/definitions/Empty"
+      },
+      "response": {
+        "$ref": "#/definitions/SettingsGetResponse"
+      }
+    },
+    "settings.update": {
+      "request": {
+        "$ref": "#/definitions/SettingsUpdateRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/SettingsUpdateResponse"
+      }
+    },
+    "hotkey.rebind": {
+      "request": {
+        "$ref": "#/definitions/HotkeyRebindRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/HotkeyRebindResponse"
+      }
+    },
+    "autostart.set": {
+      "request": {
+        "$ref": "#/definitions/AutostartSetRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/AutostartSetResponse"
+      }
+    },
+    "autostart.status": {
+      "request": {
+        "$ref": "#/definitions/Empty"
+      },
+      "response": {
+        "$ref": "#/definitions/AutostartStatusResponse"
+      }
+    },
+    "system.open_settings": {
+      "request": {
+        "$ref": "#/definitions/SystemOpenSettingsRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/SystemOpen_settingsResponse"
+      }
+    },
+    "system.accessibility_status": {
+      "request": {
+        "$ref": "#/definitions/Empty"
+      },
+      "response": {
+        "$ref": "#/definitions/SystemAccessibility_statusResponse"
+      }
+    },
+    "system.restart": {
+      "request": {
+        "$ref": "#/definitions/Empty"
+      },
+      "response": {
+        "$ref": "#/definitions/SystemRestartResponse"
+      }
+    },
+    "app.platform": {
+      "request": {
+        "$ref": "#/definitions/Empty"
+      },
+      "response": {
+        "$ref": "#/definitions/AppPlatformResponse"
+      }
+    },
+    "update.check": {
+      "request": {
+        "$ref": "#/definitions/Empty"
+      },
+      "response": {
+        "$ref": "#/definitions/UpdateCheckResponse"
+      }
+    },
+    "update.download": {
+      "request": {
+        "$ref": "#/definitions/Empty"
+      },
+      "response": {
+        "$ref": "#/definitions/UpdateDownloadResponse"
+      }
+    },
+    "update.status": {
+      "request": {
+        "$ref": "#/definitions/Empty"
+      },
+      "response": {
+        "$ref": "#/definitions/UpdateStatusResponse"
+      }
+    },
+    "update.hold": {
+      "request": {
+        "$ref": "#/definitions/UpdateHoldRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/UpdateHoldResponse"
+      }
+    },
+    "update.unhold": {
+      "request": {
+        "$ref": "#/definitions/UpdateHoldRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/UpdateUnholdResponse"
+      }
+    },
+    "update.apply": {
+      "request": {
+        "$ref": "#/definitions/Empty"
+      },
+      "response": {
+        "$ref": "#/definitions/UpdateApplyResponse"
+      }
+    },
+    "update.defer": {
+      "request": {
+        "$ref": "#/definitions/Empty"
+      },
+      "response": {
+        "$ref": "#/definitions/UpdateDeferResponse"
+      }
+    },
+    "update.rollback": {
+      "request": {
+        "$ref": "#/definitions/Empty"
+      },
+      "response": {
+        "$ref": "#/definitions/UpdateRollbackResponse"
+      }
+    },
+    "system.uninstall": {
+      "request": {
+        "$ref": "#/definitions/Empty"
+      },
+      "response": {
+        "$ref": "#/definitions/SystemUninstallResponse"
+      }
+    },
+    "export.run": {
+      "request": {
+        "$ref": "#/definitions/ExportRunRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/ExportRunResponse"
+      }
+    }
+  },
+  "events": {
+    "note.changed": {
+      "$ref": "#/definitions/NoteChangedPayload"
+    },
+    "proposal.changed": {
+      "$ref": "#/definitions/ProposalChangedPayload"
+    },
+    "enrich.progress": {
+      "$ref": "#/definitions/EnrichProgressPayload"
+    },
+    "enrich.done": {
+      "$ref": "#/definitions/EnrichDonePayload"
+    },
+    "carryover.progress": {
+      "$ref": "#/definitions/CarryoverProgressPayload"
+    },
+    "settings.changed": {
+      "$ref": "#/definitions/SettingsChangedPayload"
+    },
+    "hotkey.status": {
+      "$ref": "#/definitions/HotkeyStatusPayload"
+    },
+    "capture.summoned": {
+      "$ref": "#/definitions/CaptureSummonedPayload"
+    },
+    "main.toggled": {
+      "$ref": "#/definitions/MainToggledPayload"
+    },
+    "update.available": {
+      "$ref": "#/definitions/UpdateAvailablePayload"
+    },
+    "update.progress": {
+      "$ref": "#/definitions/UpdateProgressPayload"
+    },
+    "update.ready": {
+      "$ref": "#/definitions/UpdateReadyPayload"
+    },
+    "update.applied": {
+      "$ref": "#/definitions/UpdateAppliedPayload"
+    }
+  }
+}

@@ -1,0 +1,80 @@
+[package]
+name = "neutron"
+version = "0.1.0"
+edition = "2021"
+description = "Spark desktop — capture-first notes (Tauri 2 host)"
+authors = ["Spark"]
+
+# Library target exposing the generated IPC contract types (Task 5, AD-4)
+# to integration tests and (later) the Tauri command handlers.
+[lib]
+path = "src/lib.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2.11.6", features = ["tray-icon", "image-png"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Signed-feed updater (task 17, CAP-18): minisign signature verification
+# (Ed25519 via the audited minisign crate — never hand-rolled).
+minisign = "0.10"
+# Host foundation (task 7): single-writer dispatcher, structured logging.
+# Task 13 adds: process (ACP agent spawn), io-util/io-std (SSE line
+# streaming), net (tokio_util::compat bridges).
+async-trait = "0.1"
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync", "macros", "time", "process", "io-util", "io-std", "net"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
+tracing-appender = "0.2"
+ulid = "1"
+# Referenced by the generated contract types (typify 0.8 emits
+# `chrono::DateTime<Utc>` for date-time fields and `regress::Regex`
+# for pattern-validated newtypes).
+chrono = { version = "0.4", features = ["serde"] }
+regress = "0.12"
+# Plugins (pinned 2026-09-29, from the L4 spike verdict)
+tauri-plugin-global-shortcut = "2.3.2"
+tauri-plugin-single-instance = "2.4.3"
+tauri-plugin-autostart = "2.5.1"
+# Durable note store (task 8, AD-9): SQLite with a bundled build so there is
+# no system dependency; WAL + synchronous=FULL are set at open time.
+rusqlite = { version = "0.37", features = ["bundled"] }
+# content_hash for notes (dedupe lookups, PF-1 pre-capture dedupe later).
+sha2 = "0.10"
+# Attachment bytes cross IPC as standard Base64. Already in the dependency
+# graph (tauri, reqwest), so this adds no new crate to the build.
+base64 = "0.22"
+# Egress-allowlisted HTTP client (task 12, CAP-17): reqwest with rustls
+# ONLY — native-tls is deliberately absent so there is no OpenSSL system
+# dependency on any target. Redirects are disabled in code (Policy::none).
+reqwest = { version = "0.12", default-features = false, features = [
+    "rustls-tls",
+    "json",
+] }
+# Origin normalization for the allowlist (case, trailing dots, default
+# ports, IDNA, userinfo).
+url = "2"
+# Lock-free settings snapshot for off-writer commands (AUDIT-04).
+arc-swap = "1"
+# `block_on` for synchronous OS focus queries; `catch_unwind` on the
+# single writer.
+futures = "0.3"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Task 10 capture slice: real NSPanel, OS focus tracking.
+tauri-nspanel = "2.1.0"
+active-win-pos-rs = "0.11.0"
+objc2-app-kit = "0.3.2"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+# Task 10 capture slice: foreground-window tracking for focus restore.
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",           # H2: square capture corners on Windows 11
+    "Win32_System_Registry",        # H3: the taskbar's light/dark theme for the tray icon
+    "Win32_System_Threading",
+    "Win32_System_JobObjects",
+    "Win32_UI_WindowsAndMessaging",
+] }

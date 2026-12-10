@@ -1,0 +1,13 @@
+{
+  "$schema": "https://schema.tauri.app/config/capability",
+  "description": "Least-privilege capabilities for the capture window (F2 hot path)",
+  "identifier": "capture",
+  "permissions": [
+    "core:default",
+    "core:window:allow-set-size",
+    "core:event:allow-emit",
+    "core:event:allow-listen",
+    "ipc-capture"
+  ],
+  "windows": ["capture"]
+}
