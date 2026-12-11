@@ -156,8 +156,8 @@ describe("contract fixtures", () => {
     );
   });
 
-  it("the emitted JSON Schema document covers all 42 commands and 13 events", () => {
-    expect(Object.keys(doc.commands)).toHaveLength(42);
+  it("the emitted JSON Schema document covers all 47 commands and 13 events", () => {
+    expect(Object.keys(doc.commands)).toHaveLength(47);
     expect(Object.keys(doc.events)).toHaveLength(13);
     expect(doc.ipcVersion).toBe(1);
   });
@@ -212,6 +212,7 @@ describe("contract fixtures", () => {
       "UpdateStatus",
       "UpdateState",
       "UpdateLeaseKind",
+      "ActionItem",
       "ProviderAuthScheme",
       "EgressDeniedError",
     ]) {
@@ -227,6 +228,11 @@ describe("contract fixtures", () => {
       doc.definitions["UpdateStatusResponse"],
     );
     expect(updateStatusRes).toContain('"$ref":"#/definitions/UpdateStatus"');
+
+    const actionsListRes = JSON.stringify(
+      doc.definitions["ActionsListResponse"],
+    );
+    expect(actionsListRes).toContain('"$ref":"#/definitions/ActionItem"');
 
     const neutronError = JSON.stringify(doc.definitions["NeutronError"]);
     expect(neutronError).toContain('"$ref":"#/definitions/EgressDeniedError"');

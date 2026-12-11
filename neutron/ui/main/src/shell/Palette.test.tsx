@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  act,
   cleanup,
   configure,
   fireEvent,
@@ -18,6 +19,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { editorOf } from "../editor/testing.js";
 import { MainRootV2 } from "./MainRootV2.js";
 import {
   makeShellFake,
@@ -127,13 +129,27 @@ describe("opening and closing", () => {
     );
   });
 
-  it("opens from Settings too", async () => {
+  it("opens from every destination, including Settings", async () => {
     await mount();
-    press(",", mod);
-    await open();
-    expect(dialog()).not.toBeNull();
-    press("Escape");
-    expect(dialog()).toBeNull();
+    for (const go of [
+      () => {
+        press("g");
+        press("a");
+      },
+      () => {
+        press("g");
+        press("c");
+      },
+      () => {
+        press(",", mod);
+      },
+    ]) {
+      go();
+      await open();
+      expect(dialog()).not.toBeNull();
+      press("Escape");
+      expect(dialog()).toBeNull();
+    }
   });
 
   it("Mod+K again, Esc and a click on the veil close it", async () => {
@@ -181,12 +197,17 @@ describe("opening and closing", () => {
 describe("what it lists", () => {
   it("opens scoped to the open note: its commands first, each with its keycap", async () => {
     await mount();
+    await screen.findByLabelText("Note body"); // the editor offers its line
     await open();
     expect(groupsShown()).toEqual(["Commands", "Settings"]);
     const names = labels();
-    expect(names.slice(0, 2)).toEqual(["Delete note", "Focus editor"]);
+    expect(names.slice(0, 3)).toEqual([
+      "Delete note",
+      "Focus editor",
+      "Turn line into action",
+    ]);
     expect(names).toContain("New capture");
-    // Every command has its keycap.
+    // Every command has its keycap; chords show two.
     const keys = (name: string) =>
       [
         ...(rows()
@@ -194,6 +215,7 @@ describe("what it lists", () => {
           ?.querySelectorAll(".shell-keycap") ?? []),
       ].map((k) => k.textContent);
     expect(keys("Delete note")).toEqual(["Ctrl ⌫"]);
+    expect(keys("Go to Actions")).toEqual(["G", "A"]);
     expect(keys("Open Settings")).toEqual(["Ctrl ,"]);
     expect(keys("New capture")).toEqual(["F2"]);
     expect(keys("Search notes")).toEqual(["/"]);
@@ -202,6 +224,7 @@ describe("what it lists", () => {
         .find((r) => r.textContent.startsWith("Delete note"))
         ?.getAttribute("aria-keyshortcuts"),
     ).toBe("Control+Backspace");
+    expect(keys("Turn line into action")).toEqual([]);
   });
 
   it("leaves a note's commands out when no note is open", async () => {
@@ -382,6 +405,111 @@ describe("Tab moves between groups", () => {
   });
 });
 
+describe("Actions", () => {
+  const ACTIONS = {
+    groups: {
+      overdue: [],
+      dueSoon: [
+        {
+          id: "a1",
+          noteId: SECOND.id,
+          noteTitle: "Second",
+          text: "Call the plumber",
+          done: false,
+          order: 0,
+          createdAt: "2026-12-01",
+        },
+      ],
+      later: [
+        {
+          id: "a3",
+          noteId: THIRD.id,
+          noteTitle: "Third",
+          text: "Book the call with Lina",
+          done: false,
+          order: 0,
+          createdAt: "2026-12-01",
+        },
+      ],
+      undated: [],
+    },
+    done: [
+      {
+        id: "a2",
+        noteId: FIRST.id,
+        noteTitle: "First",
+        text: "Pay the invoice",
+        done: true,
+        order: 0,
+        createdAt: "2026-12-01",
+      },
+    ],
+  };
+
+  async function withActions() {
+    const fake = makeShellFake([FIRST, SECOND, THIRD], defaultSettings());
+    fake.on("actions.list", () => ACTIONS);
+    await mount(fake);
+    return fake;
+  }
+
+  it("Action: filters to the open action items, and Enter jumps to the source note", async () => {
+    await withActions();
+    await open();
+    type("Action: ");
+    await waitFor(() => {
+      expect(groupsShown()).toEqual(["Actions"]);
+    });
+    // Open items only: the done one is not offered.
+    expect(labels()).toEqual(["Call the plumber", "Book the call with Lina"]);
+    expect(rows()[0]?.querySelector(".shell-palette-aside")?.textContent).toBe(
+      "Second",
+    );
+
+    type("action: lina");
+    expect(labels()).toEqual(["Book the call with Lina"]);
+    press("Enter");
+    expect(dialog()).toBeNull();
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLInputElement>("Note title").value).toBe(
+        "Third",
+      );
+    });
+  });
+
+  it("items also show among the results of an ordinary query", async () => {
+    await withActions();
+    await open();
+    type("plumber");
+    await waitFor(() => {
+      expect(groupsShown()).toContain("Actions");
+    });
+    expect(labels()).toContain("Call the plumber");
+  });
+
+  it("says when there are no open Actions", async () => {
+    const fake = makeShellFake([FIRST], defaultSettings());
+    fake.on("actions.list", () => ({
+      groups: { overdue: [], dueSoon: [], later: [], undated: [] },
+      done: [],
+    }));
+    await mount(fake);
+    await open();
+    type("Action: ");
+    await screen.findByText("No open Actions.");
+  });
+
+  it("Mod+. opens it already filtered to Actions", async () => {
+    await withActions();
+    press(".", mod);
+    await screen.findByRole("dialog", { name: "Command palette" });
+    expect((box() as HTMLInputElement).value).toBe("Action: ");
+    await waitFor(() => {
+      expect(groupsShown()).toEqual(["Actions"]);
+    });
+  });
+});
+
 describe("running a row", () => {
   it("Enter runs the active row, and focus is back on the list", async () => {
     const fake = await mount();
@@ -433,6 +561,37 @@ describe("running a row", () => {
     press("Enter");
     await screen.findByText("Deleted 'Third'.");
     expect(fake.trash.has(THIRD.id)).toBe(true);
+  });
+
+  it("Turn line into action works on the caret's line; the toast's View opens Actions", async () => {
+    const fake = await mount();
+    fake.on("actions.list", () => ({
+      groups: { overdue: [], dueSoon: [], later: [], undated: [] },
+      done: [],
+    }));
+    const body = await screen.findByLabelText("Note body");
+    act(() => {
+      editorOf(body).commands.setTextSelection(3);
+    });
+    await open();
+    type("turn line");
+    press("Enter");
+    const pop = await screen.findByRole("dialog", { name: "Turn into action" });
+    const field = within(pop).getByRole<HTMLInputElement>("textbox", {
+      name: "Action",
+    });
+    expect(field.value).toBe("gamma body");
+    expect(document.activeElement).toBe(field);
+    press("Enter");
+    await screen.findByText("Added to Actions.");
+    expect(fake.of("actions.create")).toEqual([
+      { noteId: THIRD.id, text: "gamma body" },
+    ]);
+    expect(fake.noteOf(THIRD.id).body).toBe("gamma body");
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Actions" }),
+    ).toBeTruthy();
   });
 
   it("Close window asks the entry to close it", async () => {

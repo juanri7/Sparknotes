@@ -50,12 +50,16 @@ function Harness({
   platformOs,
   onOpenRelation,
   jumpTo,
+  onActionAdded,
+  lineActionRef,
 }: {
   fake: ShellFake;
   id: string;
   platformOs?: "macos" | "windows";
   onOpenRelation?: (t: RelationTarget) => void;
   jumpTo?: { noteId: string; line: number; seq: number };
+  onActionAdded?: () => void;
+  lineActionRef?: { current: (() => void) | null };
 }) {
   const cache = useRef(new Map<string, Note>());
   const titleRef = useRef<HTMLInputElement | null>(null);
@@ -71,6 +75,8 @@ function Harness({
       {...(platformOs !== undefined && { platformOs })}
       {...(onOpenRelation && { onOpenRelation })}
       {...(jumpTo && { jumpTo })}
+      {...(onActionAdded && { onActionAdded })}
+      {...(lineActionRef && { lineActionRef })}
     />
   );
 }
@@ -795,5 +801,245 @@ describe("the tag ×", () => {
     expect(fake.noteOf(MINE.id).tags).toEqual(["mine", "ai"]);
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("line to action (wave 2 E)", () => {
+  // Tuesday, Dec 8 2026: Tomorrow is the 9th, Next week Monday the 14th.
+  beforeEach(() => {
+    vi.setSystemTime(new Date(2026, 11, 8, 10, 0));
+  });
+  const BODY = "Call Bob\n# Plan\n- [ ] a task\n- ask @Lina about #Finance";
+  /** A line's element, by its text (a decoration's widgets aside). */
+  const line = (text: string) => {
+    const el = Array.from(body().querySelectorAll("p, h1")).find(
+      (p) =>
+        Array.from(p.childNodes)
+          .filter(
+            (c) =>
+              !(
+                c instanceof Element &&
+                c.classList.contains("ProseMirror-widget")
+              ),
+          )
+          .map((c) => c.textContent)
+          .join("") === text,
+    );
+    if (!el) throw new Error(`no line ${text}`);
+    return el;
+  };
+  const addButton = () => screen.queryByRole("button", { name: "+ Action" });
+  const shown = () => addButton()?.classList.contains("is-shown") ?? false;
+  const pop = () => screen.queryByRole("dialog", { name: "Turn into action" });
+  const field = () =>
+    screen.getByRole<HTMLInputElement>("textbox", { name: "Action" });
+  const due = (name: string) => screen.getByRole("radio", { name });
+  const caretAt = (text: string) => {
+    const editor = editorOf(body());
+    act(() => {
+      editor.commands.setTextSelection(editor.view.posAtDOM(line(text), 0) + 2);
+    });
+  };
+  const hoverAdd = (text: string) => {
+    fireEvent.mouseOver(line(text));
+    fireEvent.click(addButton() as HTMLElement);
+  };
+
+  it("hovering a body line offers + Action at its end; headings and task items get none", async () => {
+    const n = note(40, "Lines", BODY);
+    await mount(makeShellFake([n]), n.id);
+    fireEvent.mouseOver(line("Call Bob"));
+    expect(shown()).toBe(true);
+    fireEvent.mouseOver(line("Plan"));
+    expect(shown()).toBe(false);
+    fireEvent.mouseOver(line("a task"));
+    expect(shown()).toBe(false);
+    hoverAdd("ask @Lina about #Finance");
+    expect(pop()).toBeTruthy();
+    // The line's plain text, chips included.
+    expect(field().value).toBe("ask @Lina about #Finance");
+    expect(document.activeElement).toBe(field());
+  });
+
+  it("the button follows the caret too, right after the editor, for the keyboard", async () => {
+    const n = note(41, "Keys", BODY);
+    await mount(makeShellFake([n]), n.id);
+    caretAt("Call Bob");
+    const button = addButton();
+    expect(button).toBeTruthy();
+    expect(shown()).toBe(false);
+    expect(button?.tabIndex).toBe(0);
+    expect(
+      body().compareDocumentPosition(button as Node) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fireEvent.click(button as HTMLElement);
+    expect(field().value).toBe("Call Bob");
+  });
+
+  it("Add to Actions creates the action, never touches the body, and tells the shell", async () => {
+    const n = note(42, "Add", BODY);
+    const fake = makeShellFake([n]);
+    const added = vi.fn();
+    render(<Harness fake={fake} id={n.id} onActionAdded={added} />);
+    await tick();
+    hoverAdd("Call Bob");
+    expect(due("No date").getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(due("Tomorrow"));
+    expect(due("Tomorrow").getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByLabelText<HTMLInputElement>("Due date").value).toBe(
+      "2026-12-09",
+    );
+    fireEvent.change(field(), { target: { value: "Call Bob back" } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await tick();
+    expect(fake.of("actions.create")).toEqual([
+      { noteId: n.id, text: "Call Bob back", due: "2026-12-09" },
+    ]);
+    expect(pop()).toBeNull();
+    expect(document.activeElement).toBe(body());
+    expect(added).toHaveBeenCalledTimes(1);
+    await tick(1000);
+    expect(fake.noteOf(n.id).body).toBe(BODY);
+    expect(bodyText()).toBe(BODY);
+    expect(fake.of("note.update")).toHaveLength(0);
+  });
+
+  it("Next week is next Monday, a typed date wins, and No date sends none", async () => {
+    const n = note(43, "Dates", "Call Bob\nEmail Ann\nBook a room");
+    const fake = makeShellFake([n]);
+    await mount(fake, n.id);
+    const create = async (text: string, pick: () => void) => {
+      hoverAdd(text);
+      pick();
+      fireEvent.click(screen.getByRole("button", { name: "Add to Actions" }));
+      await tick();
+    };
+    await create("Call Bob", () => {
+      fireEvent.click(due("Next week"));
+    });
+    await create("Email Ann", () => {
+      fireEvent.change(screen.getByLabelText("Due date"), {
+        target: { value: "2027-01-04" },
+      });
+    });
+    await create("Book a room", () => {
+      fireEvent.click(due("Today"));
+      fireEvent.click(due("No date"));
+    });
+    expect(
+      (fake.of("actions.create") as { due?: string }[]).map((r) => r.due),
+    ).toEqual(["2026-12-14", "2027-01-04", undefined]);
+  });
+
+  it("Esc and Cancel close without a write and give the editor its focus back", async () => {
+    const n = note(44, "Cancel", "Call Bob");
+    const fake = makeShellFake([n]);
+    await mount(fake, n.id);
+    for (const close of [
+      () => fireEvent.keyDown(field(), { key: "Escape" }),
+      () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })),
+    ]) {
+      hoverAdd("Call Bob");
+      close();
+      expect(pop()).toBeNull();
+      expect(document.activeElement).toBe(body());
+    }
+    // An empty text adds nothing.
+    hoverAdd("Call Bob");
+    fireEvent.change(field(), { target: { value: "  " } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await tick();
+    expect(fake.of("actions.create")).toHaveLength(0);
+  });
+
+  it("a line that is an action shows its checkbox and due chip; ticking it toggles the action", async () => {
+    const n = note(45, "Decor", "Call Bob\nOther", {
+      meta: {
+        actions: [
+          {
+            id: "a1",
+            text: "Call Bob",
+            done: false,
+            order: 0,
+            due: "2026-12-09",
+          },
+        ],
+      },
+    });
+    const fake = makeShellFake([n]);
+    await mount(fake, n.id);
+    const box = () => screen.getByRole("checkbox", { name: "Call Bob" });
+    expect(box().getAttribute("aria-checked")).toBe("false");
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    expect(body().querySelector(".shell-line-due")?.textContent).toBe(
+      "Tomorrow",
+    );
+    // The action's line offers no second + Action.
+    fireEvent.mouseOver(line("Call Bob"));
+    expect(shown()).toBe(false);
+
+    caretAt("Other");
+    const caret: unknown = editorOf(body()).state.selection.toJSON();
+    fireEvent.mouseDown(box());
+    fireEvent.click(box());
+    await tick();
+    await tick();
+    expect(fake.of("actions.toggle")).toEqual([
+      { noteId: n.id, actionId: "a1", done: true },
+    ]);
+    expect(box().getAttribute("aria-checked")).toBe("true");
+    expect(editorOf(body()).state.selection.toJSON()).toEqual(caret);
+    expect(bodyText()).toBe("Call Bob\nOther");
+    await tick(1000);
+    expect(fake.of("note.update")).toHaveLength(0);
+  });
+
+  it("an added action decorates its line once the note reloads", async () => {
+    const n = note(46, "Loop", "Call Bob\nOther");
+    const fake = makeShellFake([n]);
+    await mount(fake, n.id);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    hoverAdd("Call Bob");
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await tick();
+    await tick();
+    expect(
+      screen
+        .getByRole("checkbox", { name: "Call Bob" })
+        .getAttribute("aria-checked"),
+    ).toBe("false");
+    expect(body().querySelector(".shell-line-due")?.textContent).toBe(
+      "No date",
+    );
+    expect(bodyText()).toBe("Call Bob\nOther");
+  });
+
+  it("a line just added offers no second + Action while it saves", async () => {
+    const n = note(48, "Twice", "Call Bob\nOther");
+    const fake = makeShellFake([n]);
+    fake.on("actions.create", () => new Promise(() => undefined));
+    await mount(fake, n.id);
+    hoverAdd("Call Bob");
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await tick();
+    fireEvent.mouseOver(line("Call Bob"));
+    expect(shown()).toBe(false);
+    caretAt("Call Bob");
+    expect(addButton()).toBeNull();
+    fireEvent.mouseOver(line("Other"));
+    expect(shown()).toBe(true);
+  });
+
+  it("a line whose add failed offers + Action again", async () => {
+    const n = note(49, "Fails", "Call Bob\nOther");
+    const fake = makeShellFake([n]);
+    fake.on("actions.create", () => Promise.reject(new Error("disk full")));
+    await mount(fake, n.id);
+    hoverAdd("Call Bob");
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await tick();
+    fireEvent.mouseOver(line("Call Bob"));
+    expect(shown()).toBe(true);
   });
 });

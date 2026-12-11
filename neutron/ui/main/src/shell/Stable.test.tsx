@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /**
- * The stable tier is Inbox and Settings (docs/RELEASES.md, "What stable
- * contains"): the rail, the Settings panes, Data and storage, the companion,
- * the palette and its keys, and first run offer nothing that stable leaves
- * out (Actions, Enrich and AI, Chat, Connect, Tally, Import).
+ * The stable tier is Inbox, Actions and Settings (docs/RELEASES.md, "What
+ * stable contains"): the rail, the Settings panes, Data and storage, the
+ * companion, the palette and its keys, and first run offer nothing that
+ * stable leaves out (Enrich and AI, Chat, Connect, Tally, Import).
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -26,10 +26,10 @@ import {
 const NOTES = [note(1, "First", "alpha body"), note(2, "Second", "beta body")];
 
 /** What stable leaves out, by any name a control could carry. */
-const REMOVED = /enrich|chat|connect|action|provider|tally|import|old app/i;
+const REMOVED = /enrich|chat|connect|provider|tally|import|old app/i;
 /** The host commands of what stable leaves out. */
 const REMOVED_COMMAND =
-  /^(actions|chat|enrich|proposal|provider|secret|github|integrations|carryover)\.|^export\.import$/;
+  /^(chat|enrich|proposal|provider|secret|github|integrations|carryover)\.|^export\.import$/;
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = () => {};
@@ -72,16 +72,33 @@ async function openSettings(pane: string) {
 }
 
 describe("stable: the left rail", () => {
-  it("offers exactly Inbox and Settings", async () => {
+  it("offers exactly Inbox, Actions and Settings", async () => {
     await mount();
     const buttons = within(nav()).getAllByRole("button");
-    expect(buttons).toHaveLength(2);
+    expect(buttons).toHaveLength(3);
     expect(within(nav()).getByRole("button", { name: "Inbox" })).toBe(
       buttons[0],
     );
-    expect(within(nav()).getByRole("button", { name: "Settings" })).toBe(
+    expect(within(nav()).getByRole("button", { name: "Actions" })).toBe(
       buttons[1],
     );
+    expect(within(nav()).getByRole("button", { name: "Settings" })).toBe(
+      buttons[2],
+    );
+  });
+});
+
+describe("stable: Actions", () => {
+  it("its empty state points at + Action, never at a feature stable leaves out", async () => {
+    await mount();
+    fireEvent.click(within(nav()).getByRole("button", { name: "Actions" }));
+    const heading = await screen.findByRole("heading", {
+      level: 2,
+      name: "No actions yet.",
+    });
+    const text = heading.parentElement?.textContent ?? "";
+    expect(text).not.toMatch(REMOVED);
+    expect(text).toMatch(/\+ Action/);
   });
 });
 
@@ -148,7 +165,7 @@ describe("stable: the palette and the keys", () => {
     const labels = within(results).getAllByRole("option").map(label);
     expect(labels).toContain("Delete note");
     expect(labels.filter((l) => REMOVED.test(l))).toEqual([]);
-    for (const query of ["enrich", "chat", "connect", "action", "provider"]) {
+    for (const query of ["enrich", "chat", "connect", "provider"]) {
       fireEvent.change(
         screen.getByRole("combobox", { name: "Command palette" }),
         { target: { value: query } },
@@ -164,24 +181,18 @@ describe("stable: the palette and the keys", () => {
     }
   });
 
-  it("the old chords and keys for Chat and Actions do nothing", async () => {
+  it("the old chord and key for Chat do nothing; G A opens Actions", async () => {
     const fake = await mount();
     const before = fake.calls.length;
-    for (const keys of [
-      ["g", "c"],
-      ["g", "a"],
-    ]) {
-      for (const k of keys) press(k);
-      press("Escape");
-      expect(title()).toBe("Inbox");
-    }
+    press("g");
+    press("c");
+    press("Escape");
+    expect(title()).toBe("Inbox");
     press("j", mod);
     expect(title()).toBe("Inbox");
-    // Mod+. opened the palette on the note's Actions.
-    press(".", mod);
-    expect(
-      screen.queryByRole("dialog", { name: "Command palette" }),
-    ).toBeNull();
+    press("g");
+    press("a");
+    expect(title()).toBe("Actions");
     expect(
       fake.calls.slice(before).filter((c) => REMOVED_COMMAND.test(c.command)),
     ).toEqual([]);

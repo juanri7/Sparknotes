@@ -3,11 +3,17 @@
  * settings document that behaves like the host's (rev-checked updates, a
  * `stale_proposal` that reports the real rev in `actualRev`, and a
  * `settings.changed` event after a write).
+ *
+ * And the actions side: `actions.list` (local-date groups, done newest
+ * first), `actions.create`, `actions.toggle` and `actions.set_due` over each
+ * note's `meta.actions`, saving the note and emitting `note.changed` like the
+ * host.
  * A handler set with `on` wins over these.
  */
 import { vi } from "vitest";
 import {
   CommandError,
+  type ActionItem,
   type AttachmentInfo,
   type AttachmentMime,
   type Note,
@@ -23,6 +29,12 @@ import type {
   ShellHost,
   UpdateEvent,
 } from "../host.js";
+import { localDay } from "./due.js";
+
+type Action = Record<string, unknown>;
+
+const actionsOf = (v: unknown): Action[] =>
+  Array.isArray(v) ? (v as Action[]) : [];
 
 export const PLATFORM: PlatformInfo = {
   os: "windows",
@@ -210,6 +222,140 @@ export function makeShellFake(
     trash,
     closed: () => closes,
   } satisfies Omit<ShellFake, "host"> & { host: ShellHost };
+
+  // Actions, like the host's actions.rs: items live in a note's meta.actions.
+  // Open ones group by due date against the local today (overdue, today
+  // through today+6, later, undated); done ones list newest first, kept
+  // forever. Create, toggle and set_due save the note with its rev moved.
+  const rawActions = (n: Note): Action[] => actionsOf(n.meta?.actions);
+  const actionOf = (n: Note, a: Action): ActionItem => ({
+    id: a.id as string,
+    noteId: n.id,
+    noteTitle: n.title,
+    text: a.text as string,
+    done: a.done === true,
+    order: typeof a.order === "number" ? a.order : 0,
+    createdAt:
+      typeof a.createdAt === "string"
+        ? a.createdAt
+        : localDay(new Date(n.createdAt)),
+    ...(typeof a.due === "string" && { due: a.due }),
+    ...(typeof a.doneAt === "string" && { doneAt: a.doneAt }),
+  });
+  function actionsList() {
+    const now = new Date();
+    const today = localDay(now);
+    const soonEnd = localDay(
+      new Date(now.getFullYear(), now.getMonth(), now.getDate() + 6),
+    );
+    const groups = {
+      overdue: [] as ActionItem[],
+      dueSoon: [] as ActionItem[],
+      later: [] as ActionItem[],
+      undated: [] as ActionItem[],
+    };
+    const done: ActionItem[] = [];
+    for (const n of store.values()) {
+      for (const a of rawActions(n)) {
+        const it = actionOf(n, a);
+        const due = it.due;
+        (it.done
+          ? done
+          : due === undefined
+            ? groups.undated
+            : due < today
+              ? groups.overdue
+              : due <= soonEnd
+                ? groups.dueSoon
+                : groups.later
+        ).push(it);
+      }
+    }
+    for (const g of Object.values(groups)) {
+      g.sort(
+        (x, y) => (x.due ?? "").localeCompare(y.due ?? "") || x.order - y.order,
+      );
+    }
+    done.sort((x, y) => (y.doneAt ?? "").localeCompare(x.doneAt ?? ""));
+    return { groups, done };
+  }
+  function editAction(command: string, r: Record<string, unknown>) {
+    const id = r.noteId as string;
+    const n = store.get(id);
+    if (!n)
+      throw new CommandError({ class: "not_found", resource: "note", id });
+    const actions = rawActions(n).map((a) => ({ ...a }));
+    const a = actions.find((x) => x.id === r.actionId);
+    if (!a) {
+      throw new CommandError({
+        class: "not_found",
+        resource: "action",
+        id: r.actionId as string,
+      });
+    }
+    if (command === "actions.toggle") {
+      a.done = r.done;
+      if (r.done === true) a.doneAt = new Date().toISOString();
+      else delete a.doneAt;
+    } else if (r.due === null) {
+      delete a.due;
+    } else {
+      a.due = r.due;
+    }
+    return actionOf(saveActions(n, actions), a);
+  }
+  // actions.create, like actions.rs's append_manual: a manual action after
+  // the others, which keep every key as they were.
+  function createAction(r: Record<string, unknown>) {
+    const id = r.noteId as string;
+    const n = store.get(id);
+    if (!n)
+      throw new CommandError({ class: "not_found", resource: "note", id });
+    const text = (r.text as string).trim();
+    const due = r.due as string | undefined;
+    // localDay rolls a day that doesn't exist (Feb 30) over.
+    if (
+      text === "" ||
+      (due !== undefined && localDay(new Date(`${due}T00:00`)) !== due)
+    ) {
+      throw new CommandError({ class: "io_failed", op: "actions.create" });
+    }
+    const actions = rawActions(n);
+    // An open action with this text comes back as it is: no write.
+    const open = actions.find(
+      (a) =>
+        a.done !== true && typeof a.text === "string" && a.text.trim() === text,
+    );
+    if (open) return actionOf(n, open);
+    const order =
+      Math.max(
+        -1,
+        ...actions.map((a, i) => (typeof a.order === "number" ? a.order : i)),
+      ) + 1;
+    const a: Action = {
+      id: `act-${String(order)}`,
+      text,
+      done: false,
+      order,
+      ...(due !== undefined && { due }),
+      createdAt: localDay(),
+      source: "manual",
+    };
+    return actionOf(saveActions(n, [...actions, a]), a);
+  }
+  function saveActions(n: Note, actions: Action[]): Note {
+    const saved: Note = {
+      ...n,
+      rev: n.rev + 1,
+      updatedAt: new Date().toISOString(),
+      meta: { ...n.meta, actions },
+    };
+    store.set(n.id, saved);
+    noteHandlers.forEach((h) => {
+      h({ noteId: n.id, rev: saved.rev, change: "updated" });
+    });
+    return saved;
+  }
 
   function dispatch(
     command: string,
@@ -534,6 +680,17 @@ export function makeShellFake(
         const handler = handlers.get(command);
         if (handler) return handler(request as never);
         return { pinned: (request as { pinned: boolean }).pinned };
+      }
+      case "actions.list":
+      case "actions.create":
+      case "actions.toggle":
+      case "actions.set_due": {
+        const handler = handlers.get(command);
+        if (handler) return handler(request as never);
+        if (command === "actions.list") return actionsList();
+        return command === "actions.create"
+          ? createAction(request)
+          : editAction(command, request);
       }
       default: {
         const handler = handlers.get(command);

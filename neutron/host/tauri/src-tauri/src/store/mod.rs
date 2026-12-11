@@ -51,6 +51,7 @@ const SQL_LIST_ALL: &str = "SELECT id, rev, title, body, tags, meta, created_at,
 const SQL_LIST_ALL_CURSOR: &str = "SELECT id, rev, title, body, tags, meta, created_at, updated_at, legacy_id, content_hash FROM notes WHERE id < ?1 AND deleted_at IS NULL ORDER BY id DESC LIMIT ?2";
 const SQL_LIST_TAG: &str = "SELECT n.id, n.rev, n.title, n.body, n.tags, n.meta, n.created_at, n.updated_at, n.legacy_id, n.content_hash FROM notes n JOIN note_tags t ON t.note_id = n.id WHERE t.tag = ?1 AND n.deleted_at IS NULL ORDER BY n.id DESC LIMIT ?2";
 const SQL_LIST_TAG_CURSOR: &str = "SELECT n.id, n.rev, n.title, n.body, n.tags, n.meta, n.created_at, n.updated_at, n.legacy_id, n.content_hash FROM notes n JOIN note_tags t ON t.note_id = n.id WHERE t.tag = ?1 AND n.id < ?2 AND n.deleted_at IS NULL ORDER BY n.id DESC LIMIT ?3";
+const SQL_LIST_WITH_ACTIONS: &str = "SELECT id, rev, title, body, tags, meta, created_at, updated_at, legacy_id, content_hash FROM notes WHERE deleted_at IS NULL AND has_actions = 1 ORDER BY id DESC";
 
 const SQL_COUNT_ALL: &str = "SELECT (SELECT count(*) FROM notes) - (SELECT count(*) FROM notes WHERE deleted_at IS NOT NULL)";
 const SQL_COUNT_TAG: &str = "SELECT count(*) FROM notes n JOIN note_tags t ON t.note_id = n.id WHERE t.tag = ?1 AND n.deleted_at IS NULL";
@@ -1071,6 +1072,20 @@ impl NoteRepo for SqliteNoteRepo {
         to_result(r, "note.count")
     }
 
+    async fn list_notes_with_actions(&self) -> NeutronResult<Vec<NoteRecord>> {
+        let r: Result<Vec<NoteRecord>, StoreError> = (|| {
+            let conn = self.lock()?;
+            let mut stmt = conn.prepare_cached(SQL_LIST_WITH_ACTIONS)?;
+            let rows = stmt.query_map([], row_to_record)?;
+            let mut notes = Vec::new();
+            for row in rows {
+                notes.push(row?);
+            }
+            Ok(notes)
+        })();
+        to_result(r, "actions.list")
+    }
+
     async fn lifetime_captures(&self) -> NeutronResult<i64> {
         let r: Result<i64, StoreError> = (|| {
             let conn = self.lock()?;
@@ -2015,6 +2030,54 @@ mod tests {
             1
         );
         assert!(!unwrap_ok(reopened.restore("ancient").await));
+    }
+
+    #[tokio::test]
+    async fn list_notes_with_actions_uses_partial_index_on_large_vault() {
+        // AUDIT-17: 3,000 notes where only 20 carry actions must use the
+        // `idx_notes_has_actions` partial index and return exact matches fast.
+        let repo = SqliteNoteRepo::open_in_memory().unwrap();
+        let mut batch = Vec::with_capacity(3_000);
+        for i in 0..3_000usize {
+            let mut n = record(&format!("n-{i:04}"), "Title", "plain body", &[]);
+            if i % 150 == 0 {
+                n.meta.insert(
+                    "actions".to_string(),
+                    serde_json::json!([{"id": "a1", "text": "Task", "done": false, "order": 0}]),
+                );
+            }
+            batch.push(n);
+        }
+        let saved = unwrap_ok(repo.save_notes_batch(batch).await);
+        assert_eq!(saved.len(), 3_000);
+
+        // Verify SQLite chooses the partial index in EXPLAIN QUERY PLAN.
+        {
+            let conn = repo.lock().unwrap();
+            let mut stmt = conn
+                .prepare(&format!("EXPLAIN QUERY PLAN {SQL_LIST_WITH_ACTIONS}"))
+                .unwrap();
+            let plans: Vec<String> = stmt
+                .query_map([], |r| r.get::<_, String>(3))
+                .unwrap()
+                .map(|r| r.unwrap())
+                .collect();
+            assert!(
+                plans.iter().any(|p| p.contains("idx_notes_has_actions")),
+                "expected idx_notes_has_actions in query plan: {plans:?}"
+            );
+        }
+
+        let start = std::time::Instant::now();
+        let with_actions = unwrap_ok(repo.list_notes_with_actions().await);
+        let elapsed = start.elapsed();
+        assert_eq!(with_actions.len(), 20);
+        assert_eq!(with_actions[0].id, "n-2850", "newest first (id DESC)");
+        assert_eq!(with_actions[19].id, "n-0000");
+        assert!(
+            elapsed < std::time::Duration::from_millis(200),
+            "list_notes_with_actions unexpectedly slow: {elapsed:?}"
+        );
     }
 
     #[tokio::test]

@@ -306,6 +306,39 @@ pub trait NoteRepo: Send + Sync {
     async fn lifetime_captures(&self) -> NeutronResult<i64> {
         ok_result(0)
     }
+    /// List only live notes that currently contain non-empty `meta.actions`
+    /// (AUDIT-17). Default scans `list`; `SqliteNoteRepo` overrides with an
+    /// indexed partial query so `actions.list` avoids scanning the whole vault.
+    async fn list_notes_with_actions(&self) -> NeutronResult<Vec<NoteRecord>> {
+        let mut out = Vec::new();
+        let mut cursor: Option<String> = None;
+        loop {
+            let page = match self.list(cursor.as_deref(), 500, None).await {
+                NeutronResult::OkResult { value, .. } => value,
+                NeutronResult::ErrResult { error, .. } => {
+                    return NeutronResult::ErrResult { ok: false, error };
+                }
+            };
+            for note in page.notes {
+                let has_actions = note
+                    .meta
+                    .get("actions")
+                    .and_then(|v| v.as_array())
+                    .is_some_and(|arr| !arr.is_empty());
+                if has_actions {
+                    out.push(note);
+                }
+            }
+            match page.next_cursor {
+                Some(next) => cursor = Some(next),
+                None => break,
+            }
+        }
+        NeutronResult::OkResult {
+            ok: true,
+            value: out,
+        }
+    }
     /// Save a batch of notes atomically (AUDIT-17: no per-note fsync storm).
     /// Default falls back to `save`.
     async fn save_notes_batch(&self, notes: Vec<NoteRecord>) -> NeutronResult<Vec<NoteRecord>> {

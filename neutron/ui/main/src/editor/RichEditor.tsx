@@ -14,8 +14,12 @@
  * Wave 4A: typing `#` or `@` opens a suggestion menu (`onSuggest`), picks
  * become chips, a clicked chip calls `onOpenMention`, and `jumpTo` puts the
  * caret on a body line (a relation view's bullet).
+ *
+ * Wave 2 E (line to action): `actions` draw on their lines (`lineActions.ts`),
+ * and a "+ Action" button sits at the end of the hovered body line, or of the
+ * caret's line, right after the editor in the tab order (`onLineAction`).
  */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import type { Editor } from "@tiptap/core";
 import { Slice, type Node as PMNode, type Schema } from "@tiptap/pm/model";
@@ -31,6 +35,14 @@ import {
   type MentionChar,
   type MentionItem,
 } from "./extensions.js";
+import {
+  actionFor,
+  lineAt,
+  LineActions,
+  lineActionsKey,
+  lineText,
+  type LineAction,
+} from "./lineActions.js";
 import { parseMarkdown, serializeMarkdown } from "./markdown.js";
 
 const IMAGE_MIMES: ReadonlySet<string> = new Set<AttachmentMime>([
@@ -88,6 +100,48 @@ interface Props {
   onOpenMention?: (char: MentionChar, id: string) => void;
   /** Put the caret on this body line once the document is loaded (`seq` re-fires it). */
   jumpTo?: { line: number; seq: number } | null;
+  /** The note's actions, each drawn on the line that matches it. */
+  actions?: readonly LineAction[];
+  /** An action's checkbox on its line was ticked. */
+  onToggleAction?: (id: string, done: boolean) => void;
+  /** Lines just sent to be actions: no "+ Action" on them. */
+  sent?: readonly string[];
+  /** "+ Action" on a body line. Absent: no "+ Action" (the Original view). */
+  onLineAction?: (line: { text: string; anchor: DOMRect }) => void;
+  /** While `onLineAction` is set: "+ Action" on the caret's line, for the palette. */
+  lineActionRef?: { current: (() => void) | null };
+}
+
+const NO_ACTIONS: readonly LineAction[] = [];
+const NO_LINES: readonly string[] = [];
+
+/** Where "+ Action" sits: at the end of a body line's first row. */
+interface Offer {
+  el: HTMLElement;
+  top: number;
+  left: number;
+  /** From the pointer (shown); otherwise the caret's line (shown on focus). */
+  hover: boolean;
+}
+
+/** "+ Action" for the body line at `pos`, unless it is empty, already an action, or just sent. */
+function offerAt(
+  view: EditorView,
+  pos: number,
+  {
+    actions,
+    sent,
+  }: { actions: readonly LineAction[]; sent: readonly string[] },
+  hover: boolean,
+): Offer | null {
+  const line = lineAt(view.state.doc.resolve(pos));
+  const text = line ? lineText(line.node) : "";
+  if (!line || text === "" || actionFor(text, actions) || sent.includes(text))
+    return null;
+  const el = view.nodeDOM(line.pos);
+  if (!(el instanceof HTMLElement)) return null;
+  const r = el.getBoundingClientRect();
+  return { el, top: r.top, left: r.right, hover };
 }
 
 export function RichEditor({
@@ -101,6 +155,11 @@ export function RichEditor({
   onSuggest,
   onOpenMention,
   jumpTo = null,
+  actions = NO_ACTIONS,
+  sent = NO_LINES,
+  onToggleAction,
+  onLineAction,
+  lineActionRef,
 }: Props): React.JSX.Element {
   // What the editor shows, in Markdown: a `value` equal to it is our own echo.
   const shown = useRef(value);
@@ -111,6 +170,9 @@ export function RichEditor({
     platformOs,
     onSuggest,
     onOpenMention,
+    actions,
+    sent,
+    onToggleAction,
   });
   latest.current = {
     onChange,
@@ -118,7 +180,16 @@ export function RichEditor({
     platformOs,
     onSuggest,
     onOpenMention,
+    actions,
+    sent,
+    onToggleAction,
   };
+
+  const [offer, setOffer] = useState<Offer | null>(null);
+  const offerRef = useRef<HTMLButtonElement | null>(null);
+  /** "+ Action" for the caret's line: there for the keyboard, shown on focus. */
+  const caretOffer = (view: EditorView) =>
+    offerAt(view, view.state.selection.head, latest.current, false);
 
   const [menu, setMenuState] = useState<Menu | null>(null);
   const menuRef = useRef<Menu | null>(null);
@@ -173,6 +244,12 @@ export function RichEditor({
           },
         },
       ),
+      LineActions.configure({
+        actions: () => latest.current.actions,
+        onToggle: (id, done) => {
+          latest.current.onToggleAction?.(id, done);
+        },
+      }),
     ],
     content: parseMarkdown(value),
     editable,
@@ -223,6 +300,9 @@ export function RichEditor({
       shown.current = md;
       latest.current.onChange(md);
     },
+    onSelectionUpdate: ({ editor }: { editor: Editor }) => {
+      setOffer((o) => (o?.hover ? o : caretOffer(editor.view)));
+    },
   }));
 
   /** Upload, then insert each image on a line of its own at `at` (or the caret). */
@@ -257,6 +337,65 @@ export function RichEditor({
     editor.setEditable(editable, false);
   }, [editor, editable]);
 
+  // New actions: redraw their lines; "+ Action" leaves a line that is one
+  // now, or was just sent to be one.
+  useEffect(() => {
+    const { view } = editor;
+    view.dispatch(view.state.tr.setMeta(lineActionsKey, true));
+    setOffer(caretOffer(view));
+  }, [editor, actions, sent]);
+
+  /** Opens "+ Action" on the line `el`, or on no line (an empty text). */
+  const pick = useCallback(
+    (el: HTMLElement, anchor: DOMRect) => {
+      const { view } = editor;
+      const line = el.isConnected
+        ? lineAt(view.state.doc.resolve(view.posAtDOM(el, 0)))
+        : null;
+      onLineAction?.({ text: line ? lineText(line.node) : "", anchor });
+    },
+    [editor, onLineAction],
+  );
+
+  useEffect(() => {
+    if (!lineActionRef || !onLineAction) return;
+    lineActionRef.current = () => {
+      const { view } = editor;
+      const { $head } = view.state.selection;
+      const el = $head.depth > 0 ? view.nodeDOM($head.before()) : null;
+      const at = el instanceof HTMLElement ? el : view.dom;
+      pick(at, at.getBoundingClientRect());
+    };
+    return () => {
+      lineActionRef.current = null;
+    };
+  }, [editor, lineActionRef, onLineAction, pick]);
+
+  const onMouseOver = useCallback(
+    (e: React.MouseEvent) => {
+      const { view } = editor;
+      if (!(e.target instanceof Node) || !view.dom.contains(e.target)) return;
+      const pos = view.posAtDOM(e.target, 0);
+      setOffer(offerAt(view, pos, latest.current, true) ?? caretOffer(view));
+    },
+    [editor],
+  );
+  /** The pointer left the body and the button (or the body scrolled). */
+  const onMouseLeave = useCallback(
+    (e: React.SyntheticEvent) => {
+      const to = "relatedTarget" in e ? e.relatedTarget : null;
+      const { view } = editor;
+      if (
+        to instanceof Node &&
+        (view.dom.contains(to) || offerRef.current?.contains(to))
+      ) {
+        return;
+      }
+      setOffer(caretOffer(view));
+    },
+    [editor],
+  );
+
   useEffect(() => {
     if (!domRef) return;
     domRef.current = editor.view.dom;
@@ -278,7 +417,29 @@ export function RichEditor({
 
   return (
     <>
-      <EditorContent editor={editor} className="shell-body" />
+      <EditorContent
+        editor={editor}
+        className="shell-body"
+        {...(onLineAction && {
+          onMouseOver,
+          onMouseLeave,
+          onScroll: onMouseLeave,
+        })}
+      />
+      {offer && onLineAction && (
+        <button
+          ref={offerRef}
+          type="button"
+          className={`shell-line-add${offer.hover ? " is-shown" : ""}`}
+          style={{ top: offer.top, left: offer.left }}
+          onMouseLeave={onMouseLeave}
+          onClick={(e) => {
+            pick(offer.el, e.currentTarget.getBoundingClientRect());
+          }}
+        >
+          + Action
+        </button>
+      )}
       {menu && menu.items.length > 0 && (
         <MentionMenu
           menu={menu}

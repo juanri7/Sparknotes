@@ -348,6 +348,66 @@ pub async fn suite_note_repo<R: NoteRepo>(make: impl Fn() -> R) {
         assert_eq!(resurrected.title, "Reimported");
         assert_eq!(resurrected.rev, 2);
     }
+    // list_notes_with_actions: returns only live notes with non-empty meta.actions
+    {
+        let repo = make();
+        let mut with_1 = suite_note("act-01", 1, "First", "body", &[]);
+        with_1.meta.insert(
+            "actions".to_string(),
+            serde_json::json!([{"id": "a1", "text": "Call Sam", "done": false, "order": 0}]),
+        );
+        let mut with_2 = suite_note("act-03", 1, "Third", "body", &[]);
+        with_2.meta.insert(
+            "actions".to_string(),
+            serde_json::json!([{"id": "a2", "text": "Ship fix", "done": false, "order": 0}]),
+        );
+        let mut empty_actions = suite_note("act-02", 1, "Empty", "body", &[]);
+        empty_actions
+            .meta
+            .insert("actions".to_string(), serde_json::json!([]));
+        let mut non_array = suite_note("act-04", 1, "Wrong type", "body", &[]);
+        non_array
+            .meta
+            .insert("actions".to_string(), serde_json::json!("not-an-array"));
+        let plain = suite_note("act-05", 1, "Plain", "body", &[]);
+
+        for n in [with_1, empty_actions, with_2, non_array, plain] {
+            unwrap_ok(repo.save(n).await, "save action test note");
+        }
+
+        let got = unwrap_ok(repo.list_notes_with_actions().await, "list actions");
+        let ids: Vec<&str> = got.iter().map(|n| n.id.as_str()).collect();
+        assert_eq!(ids, vec!["act-03", "act-01"], "newest-first with actions");
+
+        // Soft-delete removes from list_notes_with_actions; restore brings it back.
+        assert!(unwrap_ok(
+            repo.soft_delete("act-03", NOW).await,
+            "soft_delete act-03"
+        ));
+        let after_del = unwrap_ok(repo.list_notes_with_actions().await, "after soft delete");
+        assert_eq!(
+            after_del.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(),
+            vec!["act-01"]
+        );
+        assert!(unwrap_ok(repo.restore("act-03").await, "restore act-03"));
+        let after_restore = unwrap_ok(repo.list_notes_with_actions().await, "after restore");
+        assert_eq!(after_restore.len(), 2);
+
+        // Clearing actions on update removes the note from list_notes_with_actions.
+        let mut cleared = suite_note("act-01", 2, "First", "body", &[]);
+        cleared
+            .meta
+            .insert("actions".to_string(), serde_json::json!([]));
+        unwrap_ok(repo.save(cleared).await, "clear actions");
+        let after_clear = unwrap_ok(repo.list_notes_with_actions().await, "after clear");
+        assert_eq!(
+            after_clear
+                .iter()
+                .map(|n| n.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["act-03"]
+        );
+    }
     // save_notes_batch: saves multiple notes atomically with hashes, tags, and FTS
     {
         let repo = make();

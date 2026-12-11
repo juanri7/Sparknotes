@@ -3,16 +3,17 @@
  * the command palette and the key-hint footer all read, so a shortcut is
  * written down once (EXPERIENCE.md Interaction Primitives, main scope).
  *
- * A binding is a spec: `Mod+K`, `Mod+Backspace` or `/`. `Mod` is Ctrl on
- * Windows and ⌘ on macOS; the glyphs
+ * A binding is a spec: `Mod+K`, `Mod+Backspace`, `/`, or a two-key chord written
+ * with a space (`G A`). `Mod` is Ctrl on Windows and ⌘ on macOS; the glyphs
  * come from `app.platform` when a keycap is drawn, never from sniffing the OS.
  * The first spec of a command is the one the palette and the footer show; the
  * others fire too (`/` and `Mod+F` both search).
  *
  * Scope rules, the same ones the old keymap kept: a spec with `Mod` fires
- * anywhere, inside text fields too; a bare key never fires while the user is
- * typing. `scope: "list"` narrows a `Mod` spec to the list, so
- * `Mod+Backspace` still deletes a word in the editor.
+ * anywhere, inside text fields too; a bare key or a chord never fires while
+ * the user is typing. `scope: "list"` narrows a `Mod` spec to the list, so
+ * `Mod+Backspace` still deletes a word in the editor. A chord waits
+ * `CHORD_MS` for its second key.
  *
  * Keys that depend on the focused region (arrows and `Enter` in the list,
  * `Esc`) are not commands: they live where they act. `external` commands live in a pane that handles them itself
@@ -32,14 +33,24 @@ export type CommandId =
   | "search"
   | "list"
   | "editor"
+  | "line.action"
+  | "go.actions"
   | "settings"
+  | "note.actions"
   | "window.close"
   | "text.reset"
   | "color";
 
 /** What a palette row draws; the palette owns the pictures. */
 export type CommandIcon =
-  "plus" | "trash" | "inbox" | "note" | "search" | "settings" | "close";
+  | "plus"
+  | "trash"
+  | "inbox"
+  | "note"
+  | "search"
+  | "actions"
+  | "settings"
+  | "close";
 
 export interface Command {
   id: CommandId;
@@ -120,12 +131,32 @@ export const COMMANDS: readonly Command[] = [
     palette: "note",
   },
   {
+    id: "line.action",
+    title: "Turn line into action",
+    keys: [],
+    icon: "actions",
+    palette: "note",
+  },
+  {
+    id: "go.actions",
+    title: "Go to Actions",
+    keys: ["G A"],
+    icon: "actions",
+    palette: true,
+  },
+  {
     id: "settings",
     title: "Open Settings",
     hint: "Settings",
     keys: ["Mod+,"],
     icon: "settings",
     palette: true,
+  },
+  {
+    id: "note.actions",
+    title: "Actions for this note",
+    keys: ["Mod+."],
+    icon: "actions",
   },
   {
     id: "window.close",
@@ -157,6 +188,11 @@ export const command = (id: CommandId): Command => {
   return found;
 };
 
+/** A `G` waits this long for its `A`. */
+export const CHORD_MS = 1500;
+
+const isChord = (spec: string): boolean => spec.includes(" ");
+
 /** `Mod+Shift+E` as a keymap binding. A `Mod` binding never answers AltGr (Ctrl+Alt on Windows). */
 export function toBinding(spec: string): KeyBinding {
   const parts = spec.split("+");
@@ -178,20 +214,40 @@ export interface KeyBindingOf {
 const SINGLE: readonly KeyBindingOf[] = COMMANDS.filter(
   (c) => !c.os && !c.external,
 ).flatMap((command) =>
-  command.keys.map((spec) => ({ command, binding: toBinding(spec) })),
+  command.keys
+    .filter((s) => !isChord(s))
+    .map((spec) => ({ command, binding: toBinding(spec) })),
 );
 
-/** The command a keydown fires, before text-field and scope rules. */
+/** The command a keydown fires on its own (no chord), before text-field and scope rules. */
 export function matchSingle(e: KeyboardEvent): readonly KeyBindingOf[] {
   return SINGLE.filter((b) => bindingMatches(b.binding, e));
+}
+
+/** The first keys of every chord (`g`). */
+export const CHORD_LEADERS: ReadonlySet<string> = new Set(
+  COMMANDS.flatMap((c) =>
+    c.keys.filter(isChord).map((s) => (s.split(" ")[0] ?? "").toLowerCase()),
+  ),
+);
+
+/** The command a chord's second key completes, or undefined. */
+export function matchChord(leader: string, key: string): Command | undefined {
+  return COMMANDS.find((c) =>
+    c.keys.some((s) => {
+      if (!isChord(s)) return false;
+      const [a, b] = s.toLowerCase().split(" ");
+      return a === leader && b === key.toLowerCase();
+    }),
+  );
 }
 
 const GLYPHS: Record<string, string> = { Enter: "↵", Backspace: "⌫" };
 
 /**
- * The keycaps of a command, one string per cap: `["Ctrl K"]`, `["⌘K"]`.
- * `hotkey` is the bound capture hotkey, which the OS owns and settings can
- * change.
+ * The keycaps of a command, one string per cap: `["Ctrl K"]`, `["⌘E"]`, or
+ * `["G", "C"]` for a chord. `hotkey` is the bound capture hotkey, which the
+ * OS owns and settings can change.
  */
 export function keycaps(
   c: Command,
@@ -201,18 +257,19 @@ export function keycaps(
   const spec = c.keys[0];
   if (spec === undefined) return [];
   if (c.os) return [hotkey ?? spec];
+  if (isChord(spec)) return spec.split(" ");
   const parts = spec.split("+");
   const last = parts.pop() ?? "";
   return [keyLabel([...parts, GLYPHS[last] ?? last].join("+"), platform)];
 }
 
-/** `aria-keyshortcuts` for a command's first binding (`Control+K`, `Meta+K`); none for an OS key. */
+/** `aria-keyshortcuts` for a command's first binding (`Control+K`, `Meta+K`); none for a chord or an OS key. */
 export function ariaShortcut(
   c: Command,
   platform: PlatformInfo,
 ): string | undefined {
   const spec = c.keys[0];
-  if (spec === undefined || c.os) return undefined;
+  if (spec === undefined || c.os || isChord(spec)) return undefined;
   const mod = platform.os === "macos" ? "Meta" : "Control";
   return spec
     .split("+")

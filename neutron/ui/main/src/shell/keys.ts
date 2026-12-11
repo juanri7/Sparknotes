@@ -16,7 +16,12 @@
  */
 import { isTextField } from "../keymap.js";
 import type { Dest } from "./chrome.js";
-import { matchSingle, type CommandId } from "./commands.js";
+import {
+  CHORD_LEADERS,
+  matchChord,
+  matchSingle,
+  type CommandId,
+} from "./commands.js";
 
 export type Region = "list" | "editor" | "search" | "other";
 
@@ -35,19 +40,28 @@ export type ShellAction =
   | { type: "cmd"; id: CommandId }
   | { type: "move"; to: "up" | "down" | "first" | "last" }
   | { type: "open" }
-  | { type: "back" };
+  | { type: "back" }
+  /** A chord leader (`G`) was pressed: its second key is the next keydown. */
+  | { type: "chord"; leader: string };
 
 export interface KeyContext {
   dest: Dest;
   region: Region;
+  /** The chord leader waiting for its second key (lowercase), if any. */
+  chord: string | null;
 }
 
 export function resolveShellKey(
   e: KeyboardEvent,
-  { dest, region }: KeyContext,
+  { dest, region, chord }: KeyContext,
 ): ShellAction | null {
   const inText = isTextField(e.target);
   const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+
+  // A waiting chord takes its second key first: `G A` is Actions, not `A`.
+  const second =
+    chord && plain && !inText ? matchChord(chord, e.key) : undefined;
+  if (second) return { type: "cmd", id: second.id };
 
   for (const { command, binding } of matchSingle(e)) {
     // List-scoped commands (Mod+Backspace, Delete) only fire in the list, never while typing.
@@ -66,6 +80,9 @@ export function resolveShellKey(
     return { type: "cmd", id: "list" };
   }
   if (inText) return null;
+
+  const key = e.key.toLowerCase();
+  if (CHORD_LEADERS.has(key)) return { type: "chord", leader: key };
 
   if (dest === "inbox" && region === "list") {
     if (e.key === "ArrowDown") return { type: "move", to: "down" };

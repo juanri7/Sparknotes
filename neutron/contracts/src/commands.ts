@@ -266,8 +266,8 @@ const NoteUpdateRequest = z
   })
   .meta({ title: "NoteUpdateRequest" });
 /**
- * Wave 2: set or clear (`null`) a note's color. Not rev-checked; the rev
- * moves so views re-read, but `updatedAt` stays:
+ * Wave 2: set or clear (`null`) a note's color. Not rev-checked, like
+ * `actions.toggle`; the rev moves so views re-read, but `updatedAt` stays:
  * a color is not an edit, so the note keeps its date and its place.
  */
 const NoteSetColorRequest = z
@@ -521,6 +521,85 @@ const SystemOpenSettingsRequest = z
 // Per-command value (ok) schemas
 // ---------------------------------------------------------------------------
 
+// Task 19 (CAP-11/FR-23): action items. One item extracted from a note's
+// meta["actions"]; `noteId`/`noteTitle` let the view jump to the source.
+const ActionItemSchema = z
+  .object({
+    id: z.string().min(1),
+    noteId: UlidSchema,
+    noteTitle: z.string(),
+    text: z.string().min(1),
+    due: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+    done: z.boolean(),
+    doneAt: DateTimeSchema.optional(),
+    order: z.number().int(),
+    // Local `YYYY-MM-DD`: the item's stored `createdAt`, else the day its
+    // note was created.
+    createdAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  })
+  .meta({ title: "ActionItem" });
+export type ActionItem = z.output<typeof ActionItemSchema>;
+
+// Open items by due date against the local today: overdue (before today),
+// dueSoon (today through today+6), later, undated.
+const ActionGroupSchema = z
+  .object({
+    overdue: z.array(ActionItemSchema),
+    dueSoon: z.array(ActionItemSchema),
+    later: z.array(ActionItemSchema),
+    undated: z.array(ActionItemSchema),
+  })
+  .meta({ title: "ActionGroup" });
+
+// `done` holds every completed item (kept forever), newest `doneAt` first.
+const ActionsListValue = z
+  .object({ groups: ActionGroupSchema, done: z.array(ActionItemSchema) })
+  .meta({ title: "ActionsListValue" });
+
+const ActionsToggleRequest = z
+  .object({
+    noteId: UlidSchema,
+    actionId: z.string().min(1),
+    done: z.boolean(),
+  })
+  .meta({ title: "ActionsToggleRequest" });
+
+const ActionsReorderRequest = z
+  .object({
+    noteId: UlidSchema,
+    actionId: z.string().min(1),
+    direction: z.enum(["up", "down"]),
+  })
+  .meta({ title: "ActionsReorderRequest" });
+
+// Set (a `YYYY-MM-DD` date) or clear (`null`) an action item's due date.
+const ActionsSetDueRequest = z
+  .object({
+    noteId: UlidSchema,
+    actionId: z.string().min(1),
+    due: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable(),
+  })
+  .meta({ title: "ActionsSetDueRequest" });
+
+// Wave 2 E (line to action): a manual action for a note. The host appends it
+// to meta["actions"] and stamps its id, order, createdAt and source.
+const ActionsCreateRequest = z
+  .object({
+    noteId: UlidSchema,
+    text: z.string().min(1),
+    due: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+  })
+  .meta({ title: "ActionsCreateRequest" });
+
 // Task 21 (CAP-16/FR-36): export in the documented open format.
 // Format spec: neutron/EXPORT-FORMAT.md. Secrets are never exported.
 const ExportRunRequest = z
@@ -749,6 +828,14 @@ export const CommandRegistry = {
   // registration, keeps notes/data. macOS trashes the .app; Windows
   // launches the NSIS uninstaller.
   "system.uninstall": entry(EmptySchema, SystemUninstallValue),
+  // Actions (task 19, CAP-11/FR-23): action items extracted from notes.
+  // The host owns grouping (due-date buckets), toggle, reorder and due
+  // dates; the UI renders groups and drives keyboard interaction.
+  "actions.list": entry(EmptySchema, ActionsListValue),
+  "actions.toggle": entry(ActionsToggleRequest, ActionItemSchema),
+  "actions.reorder": entry(ActionsReorderRequest, ActionItemSchema),
+  "actions.set_due": entry(ActionsSetDueRequest, ActionItemSchema),
+  "actions.create": entry(ActionsCreateRequest, ActionItemSchema),
   // Export (task 21, CAP-16/FR-36): documented open format. Notes →
   // Markdown + YAML frontmatter (one file per note); app data →
   // manifest.json. Secrets are NEVER exported (see neutron/EXPORT-FORMAT.md).

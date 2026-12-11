@@ -372,10 +372,12 @@ describe("the other keys of the main scope", () => {
     expect(fake.closed()).toBe(1);
   });
 
-  it("Mod+. was Actions' palette: stable leaves it alone", async () => {
+  it("Mod+. opens the palette on Actions, Mod+K on the commands", async () => {
     await mount();
     press(".", mod);
-    expect(screen.queryByRole("combobox")).toBeNull();
+    expect((await screen.findByRole<HTMLInputElement>("combobox")).value).toBe(
+      "Action: ",
+    );
   });
 });
 

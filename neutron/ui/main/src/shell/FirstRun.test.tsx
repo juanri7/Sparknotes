@@ -26,6 +26,10 @@ import {
   makeShellFake,
   type ShellFake,
 } from "./testHost.js";
+// "Enjoy Spark!" imports the sweep on demand. Load it here, so the first
+// test to finish onboarding doesn't wait on a cold transform past
+// findByText's one second when the whole suite is running.
+import "./vendor/liquid-glass/glass-sweep";
 
 const MAC: PlatformInfo = {
   os: "macos",

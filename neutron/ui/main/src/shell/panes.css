@@ -1,5 +1,5 @@
 /*
- * The settings panes, in the
+ * The settings panes and the rail view (Actions), in the
  * Gallery (DESIGN.md Components: settings rows, toggles, buttons, fields,
  * banner, list rows, focus marker). Tokens only, from gallery.css. Square
  * corners, flat depth (tone, rules and inversion, never shadow or blur), and
@@ -93,12 +93,14 @@
 }
 
 /* Links and buttons that have nothing to do rest in muted type, never red. */
-.pane .shell-link:disabled {
+.pane .shell-link:disabled,
+.pane-view .shell-link:disabled {
   color: var(--ink-muted);
   text-decoration: none;
   cursor: default;
 }
-.pane .shell-button-primary:disabled {
+.pane .shell-button-primary:disabled,
+.pane-view .shell-button-primary:disabled {
   background: var(--ink-muted);
   cursor: default;
 }
@@ -319,6 +321,417 @@
 .pane code,
 .pane-section code {
   font: var(--type-label-mono);
+}
+
+/* ---- rail view (Actions) ---------------------------------------------------------------------- */
+
+/* A view fills the pane under the header, left on the reader's 64px gutter. */
+.pane-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: calc(880px + 2 * var(--layout-reader-gutter));
+  min-height: 100%;
+  padding: var(--space-6) var(--layout-reader-gutter) var(--space-12);
+}
+.pane-view-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+.pane-view .shell-banner {
+  margin: 0;
+}
+.pane-empty {
+  margin: var(--space-12) auto;
+}
+.pane-view .shell-nomatch {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.pane-skeleton {
+  display: flex;
+  flex-direction: column;
+}
+.pane-skeleton-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--layout-row-pad-y) 0;
+  background: linear-gradient(var(--line), var(--line)) bottom / 100% 1px
+    no-repeat;
+}
+
+.pane-alldone {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font: var(--type-row-title);
+}
+.pane-alldone p {
+  margin: 0;
+}
+
+/* ---- Actions --------------------------------------------------------------------------------------- */
+
+.pane-actions-list {
+  min-width: 0;
+}
+.pane-actions-list:focus-visible {
+  outline: none;
+}
+.pane-group {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: var(--space-6) 0 0;
+  padding-bottom: var(--space-2);
+  border-bottom: var(--rule-w) solid var(--rule);
+  font: var(--type-status-label);
+  letter-spacing: var(--tracking-status-label);
+  text-transform: uppercase;
+}
+.pane-group-count {
+  font: var(--type-label-mono);
+}
+/* Overdue is the only group in cadmium. */
+.pane-group.is-overdue {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+.pane-action-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A row hugs its content like an inbox row: two lines (the action, then the note
+   it came from) at comfortable, one line at compact. The cursor is inverted; the
+   cadmium bar shows while the list has the keyboard. */
+.pane-action {
+  --pane-bg: var(--surface-1);
+  position: relative;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  row-gap: 2px;
+  align-items: baseline;
+  padding: var(--layout-row-pad-y) var(--layout-row-pad-right)
+    var(--layout-row-pad-y)
+    calc(var(--layout-row-marker) + var(--layout-row-pad-left));
+  color: var(--ink-reading);
+  background: linear-gradient(var(--line), var(--line)) bottom / 100% 1px
+    no-repeat;
+}
+.pane-action.is-cursor {
+  --pane-bg: var(--surface-select);
+  background: var(--surface-select);
+  color: var(--ink-on-dark);
+}
+.pane-actions-list:focus-visible .pane-action.is-cursor::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--layout-row-marker);
+  background: var(--accent);
+}
+.pane-action-text {
+  grid-column: 2;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: var(--type-row-title);
+  letter-spacing: var(--tracking-row-title);
+}
+/* Done is regular and quiet; open is bold. Not struck: strike means removed. */
+.pane-action.is-done .pane-action-text {
+  color: var(--ink-muted);
+  font-weight: 400;
+}
+.pane-action.is-done.is-cursor .pane-action-text {
+  color: var(--ink-select-muted);
+}
+/* Ticked: the text goes quiet while the row waits to fold away. */
+.pane-action.is-ticked .pane-action-text {
+  color: var(--ink-muted);
+  font-weight: 400;
+}
+.pane-action.is-ticked.is-cursor .pane-action-text {
+  color: var(--ink-select-muted);
+}
+
+/* The due chip: overdue is the only cadmium, due soon is outlined, later is a
+   muted date, and "+ Date" is underlined. On Completed it is the done day. */
+.pane-due {
+  grid-column: 3;
+  grid-row: 1;
+  padding: 2px 7px;
+  background: none;
+  border: var(--rule-field-w) solid transparent;
+  color: var(--ink-muted);
+  font: var(--type-label-mono);
+  white-space: nowrap;
+}
+button.pane-due {
+  cursor: pointer;
+}
+button.pane-due:hover {
+  border-color: currentColor;
+}
+.pane-due.is-late {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.pane-due.is-soon {
+  border-color: currentColor;
+  color: var(--ink);
+}
+.pane-due.is-none {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pane-action.is-cursor .pane-due:not(.is-late) {
+  color: var(--ink-on-dark);
+}
+
+/* Under the action: the note it came from (a click opens it) · Created …. */
+.pane-action-meta {
+  grid-column: 2 / 4;
+  grid-row: 2;
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--ink-muted);
+  font: var(--type-row-preview);
+}
+.pane-action-meta > span {
+  flex: none;
+}
+.pane-action-note {
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pane-action-note:hover {
+  text-decoration: underline;
+}
+.pane-action.is-cursor .pane-action-meta {
+  color: var(--ink-select-muted);
+}
+
+/* The checkbox is a flat square: an ink border; done fills it with ink and the
+   tick draws in the row's colour. */
+.pane-check {
+  position: relative;
+  grid-row: 1 / span 2;
+  align-self: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: transparent;
+  border: 2px solid currentColor;
+  border-radius: 0;
+  color: inherit;
+  cursor: pointer;
+}
+.pane-check[aria-checked="true"] {
+  background: currentColor;
+}
+.pane-tick {
+  position: absolute;
+  inset: -2px;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--pane-bg);
+  stroke-width: 2.6;
+  stroke-dasharray: 16;
+  stroke-dashoffset: 16;
+}
+.pane-check[aria-checked="true"] .pane-tick {
+  stroke-dashoffset: 0;
+}
+.pane-action.is-ticked .pane-tick {
+  transition: stroke-dashoffset 180ms ease-out 40ms;
+}
+
+/* The completion moment: square sparks fly off the box, then the row folds. */
+.pane-spark {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 5px;
+  height: 5px;
+  background: var(--accent);
+  pointer-events: none;
+  animation: pane-spark 420ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+.pane-spark:nth-child(odd) {
+  background: var(--ink);
+}
+@keyframes pane-spark {
+  to {
+    transform: translate(var(--dx), var(--dy)) rotate(90deg);
+    opacity: 0;
+  }
+}
+.pane-action.is-folding {
+  overflow: hidden;
+  animation: pane-fold var(--motion-spring-settle) ease-in forwards;
+}
+@keyframes pane-fold {
+  from {
+    height: var(--pane-fold-h);
+  }
+  to {
+    height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    opacity: 0;
+  }
+}
+
+/* Open | Completed, each with its count; the count bumps as an item lands. */
+.pane-actions-top {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.pane-tabs {
+  display: flex;
+  gap: var(--space-6);
+}
+.pane-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 10px 0 9px;
+  background: none;
+  border: 0;
+  color: var(--ink-muted);
+  font: var(--type-row-title);
+  cursor: pointer;
+}
+.pane-tab[aria-selected="true"] {
+  color: var(--ink);
+}
+.pane-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  background: var(--ink);
+}
+.pane-tab:focus-visible {
+  outline: var(--rule-field-w) solid var(--accent);
+  outline-offset: 2px;
+}
+.pane-tab-count {
+  padding: 1px 6px;
+  border: 1.5px solid currentColor;
+  font: var(--type-label-mono);
+}
+.pane-tab[aria-selected="true"] .pane-tab-count {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface-1);
+}
+.pane-tab-count.is-bump {
+  animation: pane-bump var(--motion-spring-travel);
+}
+@keyframes pane-bump {
+  40% {
+    transform: scale(1.35);
+  }
+}
+.pane-filter {
+  flex: 0 1 280px;
+}
+
+/* The due date popover: flat, ruled, under the chip. */
+.pane-due-pop {
+  position: absolute;
+  top: calc(100% - var(--space-2));
+  right: var(--layout-row-pad-right);
+  z-index: 20;
+  min-width: 230px;
+  padding: var(--space-1) 0;
+  background: var(--surface-1);
+  border: var(--rule-w) solid var(--rule);
+  color: var(--ink);
+  font: var(--type-button);
+}
+.pane-due-pop-label {
+  display: block;
+  margin: var(--space-1) var(--space-4) var(--space-2);
+  color: var(--ink-muted);
+  font: var(--type-status-label);
+  letter-spacing: var(--tracking-status-label);
+  text-transform: uppercase;
+}
+.pane-due-pop-item {
+  gap: var(--space-3);
+}
+.pane-due-pop-hint {
+  margin-left: auto;
+  color: var(--ink-muted);
+  font: var(--type-label-mono);
+}
+.pane-due-pop-item:hover .pane-due-pop-hint,
+.pane-due-pop-item:focus-visible .pane-due-pop-hint {
+  color: var(--ink-select-muted);
+}
+.pane-due-pop-date {
+  display: block;
+  padding: var(--space-2) 0;
+}
+.pane-due-pop-date .pane-field {
+  margin: 0 var(--space-4);
+}
+
+/* Reduced motion: the item just moves; no tick draw, sparks, fold or bump. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .pane-action.is-ticked .pane-tick {
+    transition: none;
+  }
+  :root:not([data-motion="full"]) .pane-spark,
+  :root:not([data-motion="full"]) .pane-action.is-folding,
+  :root:not([data-motion="full"]) .pane-tab-count.is-bump {
+    animation: none;
+  }
+}
+:root[data-motion="reduced"] .pane-action.is-ticked .pane-tick {
+  transition: none;
+}
+:root[data-motion="reduced"] .pane-spark,
+:root[data-motion="reduced"] .pane-action.is-folding,
+:root[data-motion="reduced"] .pane-tab-count.is-bump {
+  animation: none;
+}
+
+[data-density="compact"] .pane-action {
+  grid-template-columns: 20px minmax(0, 1fr) minmax(0, 260px) 88px;
+  align-items: center;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+[data-density="compact"] .pane-check {
+  grid-row: 1;
+}
+[data-density="compact"] .pane-action-meta {
+  grid-column: 3;
+  grid-row: 1;
+}
+[data-density="compact"] .pane-due {
+  grid-column: 4;
+  justify-self: end;
 }
 
 .pane-desc .shell-keycap + .shell-keycap {

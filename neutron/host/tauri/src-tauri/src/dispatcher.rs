@@ -28,22 +28,25 @@ use tauri::Manager;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::attachments::{build_rel_path, decode_and_validate_base64, NEUTRON_ASSET_SCHEME};
+use crate::contracts_gen::ActionsCreateRequest;
 use crate::contracts_gen::{
-    Appearance, AppearanceSkin, AttachmentDeleteRequest, AttachmentDeleteValue, AttachmentInfo,
-    AttachmentListRequest, AttachmentListValue, AttachmentMime, AttachmentPutRequest,
-    AttachmentPutValue, AutostartSetRequest, AutostartValue, CaptureDismissRequest,
-    CaptureDismissValue, CaptureSaveRequest, CaptureSaveValue, CaptureStatsValue, ColorNames,
-    Companion, DeletedNote, ExportRunRequest, HotkeyConflict, HotkeyRebindRequest,
-    HotkeyRebindValue, HotkeyStatusPayload, IdRef, NeutronError, NotFoundError, Note,
-    NoteChangedPayload, NoteChangedPayloadChange, NoteCountRequest, NoteCountValue,
-    NoteCreateRequest, NoteGetRequest, NoteHit, NoteListDeletedValue, NoteListRequest,
-    NoteListValue, NotePurgeRequest, NotePurgeValue, NoteSearchRequest, NoteSearchValue,
-    NoteSetColorRequest, NoteUpdateRequest, RelatedBlock, RelatedNote, RelationKind,
-    RelationSuggestion, RelationSuggestionKey, RelationsQueryRequest, RelationsQueryValue,
-    RelationsSuggestRequest, RelationsSuggestValue, Settings, SettingsChangedPayload,
-    SettingsPatch, SettingsUpdateRequest, StaleProposalError, SystemAccessibilityStatusValue,
-    SystemOpenSettingsRequest, SystemOpenSettingsValue, SystemRestartValue, SystemUninstallValue,
-    Ulid, UpdateApplyValue, UpdateHoldRequest, UpdateLeaseKind,
+    ActionsReorderRequest, ActionsReorderRequestDirection, ActionsSetDueRequest,
+    ActionsToggleRequest, Appearance, AppearanceSkin, AttachmentDeleteRequest,
+    AttachmentDeleteValue, AttachmentInfo, AttachmentListRequest, AttachmentListValue,
+    AttachmentMime, AttachmentPutRequest, AttachmentPutValue, AutostartSetRequest, AutostartValue,
+    CaptureDismissRequest, CaptureDismissValue, CaptureSaveRequest, CaptureSaveValue,
+    CaptureStatsValue, ColorNames, Companion, DeletedNote, ExportRunRequest, HotkeyConflict,
+    HotkeyRebindRequest, HotkeyRebindValue, HotkeyStatusPayload, IdRef, NeutronError,
+    NotFoundError, Note, NoteChangedPayload, NoteChangedPayloadChange, NoteCountRequest,
+    NoteCountValue, NoteCreateRequest, NoteGetRequest, NoteHit, NoteListDeletedValue,
+    NoteListRequest, NoteListValue, NotePurgeRequest, NotePurgeValue, NoteSearchRequest,
+    NoteSearchValue, NoteSetColorRequest, NoteUpdateRequest, RelatedBlock, RelatedNote,
+    RelationKind, RelationSuggestion, RelationSuggestionKey, RelationsQueryRequest,
+    RelationsQueryValue, RelationsSuggestRequest, RelationsSuggestValue, Settings,
+    SettingsChangedPayload, SettingsPatch, SettingsUpdateRequest, StaleProposalError,
+    SystemAccessibilityStatusValue, SystemOpenSettingsRequest, SystemOpenSettingsValue,
+    SystemRestartValue, SystemUninstallValue, Ulid, UpdateApplyValue, UpdateHoldRequest,
+    UpdateLeaseKind,
 };
 use crate::fakes::InMemoryClock;
 use crate::platform;
@@ -161,6 +164,20 @@ pub enum HostCommand {
     /// Task 17.5: in-app uninstall. Teardown order: autostart off,
     /// hotkey unregister, then the platform installer removes the app.
     SystemUninstall,
+    // -- Task 19 (CAP-11/FR-23): actions -------------------------------------
+    /// Task 19: list open action items grouped by due date (OVERDUE /
+    /// DUE SOON / LATER / UNDATED, local date) and every done one.
+    ActionsList,
+    /// Task 19: toggle an action item's done state (persists to the
+    /// note's meta["actions"]; bumps the note rev).
+    ActionsToggle(ActionsToggleRequest),
+    /// Task 19: move an action item one step up/down within its note.
+    ActionsReorder(ActionsReorderRequest),
+    /// Wave 2: set or clear an action item's due date (persists like toggle).
+    ActionsSetDue(ActionsSetDueRequest),
+    /// Wave 2 E: line to action. Appends a manual action to the note's
+    /// meta["actions"] (the body is never touched); bumps the note rev.
+    ActionsCreate(ActionsCreateRequest),
     /// Task 21: export all notes + app data in the documented open format.
     ExportRun(ExportRunRequest),
 }
@@ -1105,6 +1122,99 @@ pub async fn apply(
         ),
         // -- Wave 3A: lifetime captures (normally served off-writer) ----------
         HostCommand::CaptureStats => (capture_stats_from(state.repo.as_ref()).await, vec![]),
+        // -- Task 19 (CAP-11/FR-23): actions ---------------------------------
+        HostCommand::ActionsList => (
+            actions_list_from(state.repo.as_ref(), now_iso).await,
+            vec![],
+        ),
+        HostCommand::ActionsToggle(req) => {
+            let (_today, done_at) = crate::actions::utc_date_and_timestamp(now_iso);
+            edit_action(state.repo.as_ref(), &req.note_id, now_iso, |items| {
+                crate::actions::toggle_in(items, &req.action_id, req.done, &done_at)
+            })
+            .await
+        }
+        HostCommand::ActionsReorder(req) => {
+            let up = req.direction == ActionsReorderRequestDirection::Up;
+            edit_action(state.repo.as_ref(), &req.note_id, now_iso, |items| {
+                crate::actions::reorder_in(items, &req.action_id, up)
+            })
+            .await
+        }
+        HostCommand::ActionsSetDue(req) => {
+            let due = req.due.as_deref().map(String::as_str);
+            if let Err(msg) = crate::actions::check_due(due) {
+                return (err_value(io_failed("actions.set_due", msg)), vec![]);
+            }
+            edit_action(state.repo.as_ref(), &req.note_id, now_iso, |items| {
+                crate::actions::set_due_in(items, &req.action_id, due)
+            })
+            .await
+        }
+        HostCommand::ActionsCreate(req) => {
+            let id_str = req.note_id.as_str().to_string();
+            let mut note = match state.repo.load(&id_str).await {
+                NeutronResult::OkResult {
+                    value: Some(note), ..
+                } => note,
+                NeutronResult::OkResult { value: None, .. } => {
+                    return (not_found("note", &id_str), vec![])
+                }
+                err => return (result_value(err), vec![]),
+            };
+            let (new_id, appended) = match crate::actions::append_manual(
+                &mut note.meta,
+                &req.text,
+                req.due.as_ref().map(|d| d.as_str()),
+                &crate::actions::local_date(now_iso, &chrono::Local).to_string(),
+            ) {
+                Ok(found) => found,
+                Err(msg) => return (err_value(io_failed("actions.create", msg)), vec![]),
+            };
+            if !appended {
+                // The line is an open action already: it comes back, no write.
+                return match crate::actions::parse_meta_actions(&note.meta)
+                    .into_iter()
+                    .find(|a| a.id == new_id)
+                {
+                    Some(open) => (
+                        ok_value(crate::actions::to_contract_public(
+                            &note,
+                            &open,
+                            &chrono::Local,
+                        )),
+                        vec![],
+                    ),
+                    None => (not_found("action", &new_id), vec![]),
+                };
+            }
+            note.rev += 1;
+            note.updated_at = now_iso.to_string();
+            match state.repo.save(note).await {
+                NeutronResult::OkResult { value: saved, .. } => {
+                    // The reply is read back from what was stored.
+                    let Some(created) = crate::actions::parse_meta_actions(&saved.meta)
+                        .into_iter()
+                        .find(|a| a.id == new_id)
+                    else {
+                        return (not_found("action", &new_id), vec![]);
+                    };
+                    match try_note_changed(&saved.id, saved.rev, NoteChangedPayloadChange::Updated)
+                    {
+                        Ok(event) => (
+                            ok_value(crate::actions::to_contract_public(
+                                &saved,
+                                &created,
+                                &chrono::Local,
+                            )),
+                            vec![event],
+                        ),
+                        Err(e) => (err_value(e), vec![]),
+                    }
+                }
+                err => (result_value(err), vec![]),
+            }
+        }
         HostCommand::ExportRun(req) => {
             let repo: Arc<dyn crate::ports::NoteRepo> = state.repo.clone();
             let attachments: Arc<dyn AttachmentStore> = state.attachments.clone();
@@ -1152,6 +1262,64 @@ async fn update_apply_after_flush(updater: &dyn crate::ports::Updater) -> Value 
                 err_value(error)
             }
         }
+    }
+}
+
+/// Shared `actions.list` implementation (`AUDIT-04`, `AUDIT-17`): uses the
+/// indexed `list_notes_with_actions` query instead of full-vault pagination.
+async fn actions_list_from(repo: &dyn crate::ports::NoteRepo, now_iso: &str) -> Value {
+    match repo.list_notes_with_actions().await {
+        NeutronResult::OkResult { value: notes, .. } => {
+            ok_value(crate::actions::list_value(&notes, now_iso, &chrono::Local))
+        }
+        err => result_value(err),
+    }
+}
+
+/// `actions.toggle` / `reorder` / `set_due`: apply `edit` to the note's
+/// items, save with the rev bumped and `updated_at` now, and answer the
+/// edited item plus a `note.changed`.
+async fn edit_action(
+    repo: &dyn crate::ports::NoteRepo,
+    note_id: &str,
+    now_iso: &str,
+    edit: impl FnOnce(
+        &mut [crate::actions::ParsedAction],
+    ) -> Result<crate::actions::ParsedAction, String>,
+) -> (Value, Vec<PendingEvent>) {
+    let mut note = match repo.load(note_id).await {
+        NeutronResult::OkResult {
+            value: Some(note), ..
+        } => note,
+        NeutronResult::OkResult { value: None, .. } => return (not_found("note", note_id), vec![]),
+        err => return (result_value(err), vec![]),
+    };
+    let mut items = crate::actions::parse_meta_actions(&note.meta);
+    let updated = match edit(&mut items) {
+        Ok(it) => it,
+        Err(msg) => return (not_found("action", &msg), vec![]),
+    };
+    note.meta.insert(
+        "actions".to_string(),
+        crate::actions::serialize_meta_actions(&items),
+    );
+    note.rev += 1;
+    note.updated_at = now_iso.to_string();
+    match repo.save(note).await {
+        NeutronResult::OkResult { value: saved, .. } => {
+            match try_note_changed(&saved.id, saved.rev, NoteChangedPayloadChange::Updated) {
+                Ok(event) => (
+                    ok_value(crate::actions::to_contract_public(
+                        &saved,
+                        &updated,
+                        &chrono::Local,
+                    )),
+                    vec![event],
+                ),
+                Err(e) => (err_value(e), vec![]),
+            }
+        }
+        err => (result_value(err), vec![]),
     }
 }
 
@@ -1495,6 +1663,10 @@ impl DispatcherHandle {
                 update_apply_after_flush(self.updater.as_ref()).await
             }
             // -- Off-writer read-only queries --------------------------------
+            HostCommand::ActionsList => {
+                let now = InMemoryClock::now();
+                actions_list_from(self.repo.as_ref(), &now).await
+            }
             // Wave 4A: per-keystroke `#` / `@` suggestions never queue behind
             // a save.
             HostCommand::RelationsSuggest(req) => {
@@ -2102,6 +2274,72 @@ pub async fn relations_query(app: tauri::AppHandle, args: Value) -> Value {
         Ok(req) => {
             dispatcher_of(&app)
                 .dispatch(HostCommand::RelationsQuery(req))
+                .await
+        }
+        Err(e) => e,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Task 19 (CAP-11/FR-23): actions commands. Main window only (see
+// permissions/ipc.toml).
+// ---------------------------------------------------------------------------
+
+/// `actions.list` — all action items grouped by due date.
+#[tauri::command]
+pub async fn actions_list(app: tauri::AppHandle, args: Value) -> Value {
+    match parse_envelope::<serde_json::Map<String, Value>>("actions.list", args) {
+        Ok(_) => dispatcher_of(&app).dispatch(HostCommand::ActionsList).await,
+        Err(e) => e,
+    }
+}
+
+/// `actions.toggle` — flip an action item's done state.
+#[tauri::command]
+pub async fn actions_toggle(app: tauri::AppHandle, args: Value) -> Value {
+    match parse_envelope::<ActionsToggleRequest>("actions.toggle", args) {
+        Ok(req) => {
+            dispatcher_of(&app)
+                .dispatch(HostCommand::ActionsToggle(req))
+                .await
+        }
+        Err(e) => e,
+    }
+}
+
+/// `actions.reorder` — move an action item one step up/down.
+#[tauri::command]
+pub async fn actions_reorder(app: tauri::AppHandle, args: Value) -> Value {
+    match parse_envelope::<ActionsReorderRequest>("actions.reorder", args) {
+        Ok(req) => {
+            dispatcher_of(&app)
+                .dispatch(HostCommand::ActionsReorder(req))
+                .await
+        }
+        Err(e) => e,
+    }
+}
+
+/// `actions.set_due` — set or clear an action item's due date.
+#[tauri::command]
+pub async fn actions_set_due(app: tauri::AppHandle, args: Value) -> Value {
+    match parse_envelope::<ActionsSetDueRequest>("actions.set_due", args) {
+        Ok(req) => {
+            dispatcher_of(&app)
+                .dispatch(HostCommand::ActionsSetDue(req))
+                .await
+        }
+        Err(e) => e,
+    }
+}
+
+/// `actions.create` — wave 2 E: turn a line into a manual action.
+#[tauri::command]
+pub async fn actions_create(app: tauri::AppHandle, args: Value) -> Value {
+    match parse_envelope::<ActionsCreateRequest>("actions.create", args) {
+        Ok(req) => {
+            dispatcher_of(&app)
+                .dispatch(HostCommand::ActionsCreate(req))
                 .await
         }
         Err(e) => e,
@@ -3349,6 +3587,247 @@ mod tests {
         HostState::durable(&db, settings_path).expect("open state")
     }
 
+    #[tokio::test]
+    async fn actions_toggle_derives_done_at_and_updated_at_from_single_now_iso() {
+        let mut s = state();
+        let note_id = ulid::Ulid::new().to_string();
+        let mut meta = serde_json::Map::new();
+        meta.insert(
+            "actions".to_string(),
+            serde_json::json!([
+                {"id": "a1", "text": "Finish audit", "due": "2026-09-30", "done": false, "order": 0}
+            ]),
+        );
+        ok(s.repo
+            .save(NoteRecord {
+                id: note_id.clone(),
+                rev: 1,
+                title: "Checklist".to_string(),
+                body: "body".to_string(),
+                tags: vec![],
+                meta,
+                created_at: NOW.to_string(),
+                updated_at: NOW.to_string(),
+                legacy_id: None,
+                content_hash: String::new(),
+            })
+            .await);
+
+        let midnight_edge = "2026-09-30T23:59:59Z";
+        let (value, _) = apply(
+            &mut s,
+            HostCommand::ActionsToggle(ActionsToggleRequest {
+                note_id: note_id.parse().expect("valid ulid"),
+                action_id: "a1".parse().expect("valid action id"),
+                done: true,
+            }),
+            midnight_edge,
+        )
+        .await;
+        let item = run_value(&value);
+        assert_eq!(item["done"], true);
+        assert_eq!(item["doneAt"], "2026-09-30T23:59:59Z");
+
+        let saved = ok(s.repo.load(&note_id).await).expect("note loads");
+        assert_eq!(saved.updated_at, midnight_edge);
+        let parsed = crate::actions::parse_meta_actions(&saved.meta);
+        assert_eq!(parsed[0].done_at.as_deref(), Some("2026-09-30T23:59:59Z"));
+    }
+
+    /// `actions.set_due` persists like `actions.toggle`: the note's rev moves,
+    /// `updated_at` is now, a `note.changed` goes out, and `null` clears.
+    #[tokio::test]
+    async fn actions_set_due_sets_and_clears_with_the_toggle_rev_handling() {
+        let mut s = state();
+        let note_id = ulid::Ulid::new().to_string();
+        let mut meta = serde_json::Map::new();
+        meta.insert(
+            "actions".to_string(),
+            serde_json::json!([{"id": "a1", "text": "Book it", "done": false, "order": 0}]),
+        );
+        ok(s.repo
+            .save(NoteRecord {
+                id: note_id.clone(),
+                rev: 1,
+                title: "Checklist".to_string(),
+                body: "body".to_string(),
+                tags: vec![],
+                meta,
+                created_at: NOW.to_string(),
+                updated_at: NOW.to_string(),
+                legacy_id: None,
+                content_hash: String::new(),
+            })
+            .await);
+        let set_due = |due: Value| {
+            HostCommand::ActionsSetDue(
+                serde_json::from_value(
+                    serde_json::json!({"noteId": note_id, "actionId": "a1", "due": due}),
+                )
+                .expect("valid request"),
+            )
+        };
+
+        let later = "2026-10-01T09:00:00Z";
+        let (value, events) = apply(&mut s, set_due("2026-10-05".into()), later).await;
+        assert_eq!(run_value(&value)["due"], "2026-10-05");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].0, "note.changed");
+        let saved = ok(s.repo.load(&note_id).await).expect("note loads");
+        assert_eq!(saved.rev, 2);
+        assert_eq!(saved.updated_at, later);
+        assert_eq!(saved.meta["actions"][0]["due"], "2026-10-05");
+
+        let (value, _) = apply(&mut s, set_due(Value::Null), later).await;
+        assert!(run_value(&value).get("due").is_none());
+        let saved = ok(s.repo.load(&note_id).await).expect("note loads");
+        assert_eq!(saved.rev, 3);
+        assert!(saved.meta["actions"][0].get("due").is_none());
+    }
+
+    #[tokio::test]
+    async fn actions_set_due_rejects_a_day_the_calendar_lacks() {
+        let mut s = state();
+        let note_id = note_with_actions(
+            &mut s,
+            serde_json::json!([{"id": "a1", "text": "Book it", "done": false, "order": 0}]),
+        )
+        .await;
+        let req = serde_json::from_value(
+            serde_json::json!({"noteId": note_id, "actionId": "a1", "due": "2026-02-30"}),
+        )
+        .expect("date-shaped");
+        let (value, events) = apply(&mut s, HostCommand::ActionsSetDue(req), NOW).await;
+        assert_eq!(value["ok"], false, "{value}");
+        assert_eq!(value["error"]["class"], "io_failed");
+        assert!(events.is_empty());
+        let saved = ok(s.repo.load(&note_id).await).expect("note loads");
+        assert_eq!(saved.rev, 1);
+        assert!(saved.meta["actions"][0].get("due").is_none());
+    }
+
+    async fn note_with_actions(s: &mut HostState, actions: Value) -> String {
+        let note_id = ulid::Ulid::new().to_string();
+        let mut meta = serde_json::Map::new();
+        meta.insert("actions".to_string(), actions);
+        ok(s.repo
+            .save(NoteRecord {
+                id: note_id.clone(),
+                rev: 1,
+                title: "Standup".to_string(),
+                body: "Call Bob\n- Book the room".to_string(),
+                tags: vec![],
+                meta,
+                created_at: NOW.to_string(),
+                updated_at: NOW.to_string(),
+                legacy_id: None,
+                content_hash: String::new(),
+            })
+            .await);
+        note_id
+    }
+
+    fn create_req(note_id: &str, text: &str, due: Option<&str>) -> HostCommand {
+        HostCommand::ActionsCreate(ActionsCreateRequest {
+            note_id: note_id.parse().expect("valid ulid"),
+            text: text.parse().expect("non-empty text"),
+            due: due.map(|d| d.parse().expect("date-shaped")),
+        })
+    }
+
+    #[tokio::test]
+    async fn actions_create_appends_a_manual_action_like_toggle_persists() {
+        let mut s = state();
+        let old = serde_json::json!(
+            {"id": "a0", "text": "Old", "done": false, "order": 2, "source": "enrich", "later": 1}
+        );
+        let note_id = note_with_actions(&mut s, serde_json::json!([old.clone()])).await;
+        let now = "2026-12-08T15:00:00Z";
+
+        let (value, events) = apply(
+            &mut s,
+            create_req(&note_id, "Call Bob", Some("2026-12-09")),
+            now,
+        )
+        .await;
+
+        let item = run_value(&value);
+        assert_eq!(item["text"], "Call Bob");
+        assert_eq!(item["done"], false);
+        assert_eq!(item["order"], 3);
+        assert_eq!(item["due"], "2026-12-09");
+        assert_eq!(item["noteId"], note_id.as_str());
+        assert_eq!(item["noteTitle"], "Standup");
+        let today = crate::actions::local_date(now, &chrono::Local).to_string();
+        assert_eq!(item["createdAt"], today.as_str());
+
+        let saved = ok(s.repo.load(&note_id).await).expect("note loads");
+        assert_eq!(saved.rev, 2);
+        assert_eq!(saved.updated_at, now);
+        assert_eq!(saved.body, "Call Bob\n- Book the room");
+        let arr = saved.meta["actions"].as_array().expect("an array");
+        assert_eq!(arr.len(), 2);
+        assert_eq!(arr[0], old);
+        assert_eq!(arr[1]["id"], item["id"]);
+        assert_eq!(arr[1]["createdAt"], today.as_str());
+        assert_eq!(arr[1]["source"], "manual");
+
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].0, "note.changed");
+        assert_eq!(events[0].1["rev"], 2);
+    }
+
+    #[tokio::test]
+    async fn actions_create_returns_the_open_action_with_that_text_instead_of_a_duplicate() {
+        let mut s = state();
+        let note_id = note_with_actions(
+            &mut s,
+            serde_json::json!([{"id": "d0", "text": "Call Bob", "done": true, "order": 0}]),
+        )
+        .await;
+
+        let (first, events) = apply(&mut s, create_req(&note_id, "Call Bob", None), NOW).await;
+        let first = run_value(&first).clone();
+        assert_ne!(first["id"], "d0", "a done action is no match");
+        assert_eq!(events.len(), 1);
+
+        let (again, events) = apply(
+            &mut s,
+            create_req(&note_id, " Call Bob ", Some("2026-12-09")),
+            NOW,
+        )
+        .await;
+        assert_eq!(run_value(&again)["id"], first["id"]);
+        assert!(run_value(&again).get("due").is_none(), "returned as it is");
+        assert!(events.is_empty(), "no write, no note.changed");
+        let saved = ok(s.repo.load(&note_id).await).expect("note loads");
+        assert_eq!(saved.rev, 2);
+        assert_eq!(saved.meta["actions"].as_array().map(Vec::len), Some(2));
+    }
+
+    #[tokio::test]
+    async fn actions_create_rejects_empty_text_bad_dates_and_unknown_notes() {
+        let mut s = state();
+        let note_id = note_with_actions(&mut s, serde_json::json!([])).await;
+
+        for cmd in [
+            create_req(&note_id, "   ", None),
+            create_req(&note_id, "Call Bob", Some("2026-02-30")),
+        ] {
+            let (value, events) = apply(&mut s, cmd, NOW).await;
+            assert_eq!(value["ok"], false, "{value}");
+            assert_eq!(value["error"]["class"], "io_failed");
+            assert!(events.is_empty());
+        }
+        let saved = ok(s.repo.load(&note_id).await).expect("note loads");
+        assert_eq!(saved.rev, 1);
+        assert_eq!(saved.meta["actions"], serde_json::json!([]));
+
+        let missing = ulid::Ulid::new().to_string();
+        let (value, _) = apply(&mut s, create_req(&missing, "Call Bob", None), NOW).await;
+        assert_eq!(value["error"]["class"], "not_found");
+    }
+
     /// A newer build's key rides through every save untouched: the one
     /// `settings.update` makes, and the dirty flush on hide/quit.
     #[tokio::test]
@@ -3615,6 +4094,92 @@ mod tests {
             }))
             .await;
         assert_eq!(created["ok"], true, "{created}");
+    }
+
+    // ---- AUDIT-17: Performance wiring (actions index & ACP Keychain skip) --
+
+    #[tokio::test]
+    async fn actions_list_uses_list_notes_with_actions_not_full_vault_pagination() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        struct SpyActionsRepo {
+            inner: crate::fakes::InMemoryNoteRepo,
+            list_calls: AtomicUsize,
+            actions_calls: AtomicUsize,
+        }
+
+        #[async_trait::async_trait]
+        impl crate::ports::NoteRepo for SpyActionsRepo {
+            async fn save(&self, note: NoteRecord) -> NeutronResult<NoteRecord> {
+                self.inner.save(note).await
+            }
+            async fn save_capture(&self, note: NoteRecord) -> NeutronResult<(NoteRecord, i64)> {
+                self.inner.save_capture(note).await
+            }
+            async fn load(&self, id: &str) -> NeutronResult<Option<NoteRecord>> {
+                self.inner.load(id).await
+            }
+            async fn delete(&self, id: &str) -> NeutronResult<bool> {
+                self.inner.delete(id).await
+            }
+            async fn soft_delete(&self, id: &str, now: &str) -> NeutronResult<bool> {
+                self.inner.soft_delete(id, now).await
+            }
+            async fn restore(&self, id: &str) -> NeutronResult<bool> {
+                self.inner.restore(id).await
+            }
+            async fn list_deleted(&self) -> NeutronResult<Vec<crate::ports::DeletedNoteRecord>> {
+                self.inner.list_deleted().await
+            }
+            async fn purge_deleted(&self, id: &str) -> NeutronResult<bool> {
+                self.inner.purge_deleted(id).await
+            }
+            async fn purge_all_deleted(&self) -> NeutronResult<usize> {
+                self.inner.purge_all_deleted().await
+            }
+            async fn list(
+                &self,
+                cursor: Option<&str>,
+                limit: usize,
+                tag: Option<&str>,
+            ) -> NeutronResult<crate::ports::NotePage> {
+                self.list_calls.fetch_add(1, Ordering::SeqCst);
+                self.inner.list(cursor, limit, tag).await
+            }
+            async fn list_notes_with_actions(&self) -> NeutronResult<Vec<NoteRecord>> {
+                self.actions_calls.fetch_add(1, Ordering::SeqCst);
+                self.inner.list_notes_with_actions().await
+            }
+            async fn search(
+                &self,
+                query: &str,
+                cursor: Option<&str>,
+                limit: usize,
+            ) -> NeutronResult<crate::ports::SearchPage> {
+                self.inner.search(query, cursor, limit).await
+            }
+            async fn count(&self, tag: Option<&str>) -> NeutronResult<i64> {
+                self.inner.count(tag).await
+            }
+        }
+
+        let spy = Arc::new(SpyActionsRepo {
+            inner: crate::fakes::InMemoryNoteRepo::default(),
+            list_calls: AtomicUsize::new(0),
+            actions_calls: AtomicUsize::new(0),
+        });
+        let mut s = state();
+        s.repo = spy.clone();
+        let handle = spawn_dispatcher_with_state(s, crate::ports::NullSink);
+
+        let res = handle.dispatch(HostCommand::ActionsList).await;
+        assert_eq!(res["ok"], true, "{res}");
+        assert_eq!(spy.actions_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            spy.list_calls.load(Ordering::SeqCst),
+            0,
+            "actions.list must NOT fall back to full-vault repo.list pagination"
+        );
     }
 
     // ---- AUDIT-30: Atomic settings write rollback + hotkey patch guard -----

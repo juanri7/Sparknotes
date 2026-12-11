@@ -794,6 +794,138 @@
   outline: 2px solid var(--ink);
 }
 
+/*
+ * Wave 2 E, line to action. "+ Action" sits in the gutter at the end of the
+ * hovered line (fixed, so the body's scroller can't clip it); for the caret's
+ * line it is there but shows only on keyboard focus. An action's line gets a
+ * square checkbox before it and its due chip after it.
+ */
+.shell-line-add {
+  position: fixed;
+  z-index: 5;
+  height: 26px;
+  margin-left: var(--space-3);
+  padding: 0 var(--space-2);
+  background: var(--surface-1);
+  border: var(--rule-w) solid var(--ink);
+  color: var(--ink);
+  font: var(--type-hint);
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-spring-snap) ease-out;
+}
+.shell-line-add.is-shown,
+.shell-line-add:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.shell-line-check {
+  position: relative;
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: var(--space-2);
+  padding: 0;
+  vertical-align: -2px;
+  background: none;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  cursor: pointer;
+}
+.shell-line-check[aria-checked="true"] {
+  background: var(--ink);
+}
+.shell-line-check[aria-checked="true"]::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 0;
+  width: 5px;
+  height: 9px;
+  border: solid var(--surface-1);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.shell-line-action.is-done {
+  color: var(--ink-muted);
+}
+.shell-line-due {
+  margin-left: var(--space-2);
+  padding: 1px 6px;
+  border: var(--rule-w) solid var(--ink);
+  color: var(--ink);
+  font: var(--type-label-mono);
+  white-space: nowrap;
+  user-select: none;
+}
+/* The popover: the context menu's flat surface and 2px rule. */
+.shell-line-pop {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 320px;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  background: var(--surface-1);
+  border: var(--rule-w) solid var(--rule);
+}
+.shell-line-pop .shell-status-label {
+  color: var(--ink-muted);
+}
+.shell-line-pop input {
+  height: 34px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-bottom: var(--rule-field-w) solid var(--rule-field);
+  border-radius: 0;
+  color: var(--ink);
+  font: var(--type-button);
+}
+.shell-line-pop input:focus-visible {
+  outline: none;
+  border-bottom-color: var(--accent);
+}
+.shell-line-pop-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.shell-line-pop-chip {
+  height: 28px;
+  padding: 0 var(--space-3);
+  background: var(--surface-1);
+  border: var(--rule-w) solid var(--line);
+  color: var(--ink);
+  font: var(--type-hint);
+  font-weight: 600;
+}
+.shell-line-pop-chip[aria-checked="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface-1);
+}
+.shell-line-pop-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+}
+.shell-line-pop .shell-button-primary:disabled {
+  opacity: 0.4;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .shell-line-add {
+    transition: none;
+  }
+}
+:root[data-motion="reduced"] .shell-line-add {
+  transition: none;
+}
+
 /* Wave 4A: `#tag` / `@mention` chips are ink on a hairline, mono, square. */
 .shell-mention {
   padding: 0 0.25em;
@@ -1017,6 +1149,14 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
+}
+
+/* ---- legacy views mounted as they are ---------------------------------------- */
+
+.shell-view {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 
 /* ---- settings frame ------------------------------------------------------------ */

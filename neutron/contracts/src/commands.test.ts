@@ -11,8 +11,22 @@ import {
 } from "./commands.js";
 
 describe("CommandRegistry", () => {
-  it("registers all 42 commands", () => {
-    expect(COMMAND_NAMES).toHaveLength(42);
+  it("registers all 47 commands", () => {
+    expect(COMMAND_NAMES).toHaveLength(47);
+  });
+
+  it("actions.create takes a note, a text and an optional date-shaped due", () => {
+    const { request } = CommandRegistry["actions.create"];
+    const noteId = "01K6N9T5QZ0000000000000001";
+    expect(request.safeParse({ noteId, text: "Call Bob" }).success).toBe(true);
+    expect(
+      request.safeParse({ noteId, text: "Call Bob", due: "2026-12-09" })
+        .success,
+    ).toBe(true);
+    expect(request.safeParse({ noteId, text: "" }).success).toBe(false);
+    expect(request.safeParse({ noteId, text: "x", due: "Dec 9" }).success).toBe(
+      false,
+    );
   });
 
   it("main.pin takes and answers whether Open Spark only shows", () => {

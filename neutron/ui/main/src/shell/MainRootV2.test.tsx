@@ -92,7 +92,7 @@ const footer = () => document.querySelector(".shell-footer")?.textContent ?? "";
 describe("the frame", () => {
   it("shows the rail, the live count and the position, which agree", async () => {
     await mount();
-    for (const name of ["Inbox", "Settings"]) {
+    for (const name of ["Inbox", "Actions", "Settings"]) {
       expect(rail(name)).toBeTruthy();
     }
     expect(rail("Inbox").getAttribute("aria-current")).toBe("page");
@@ -147,14 +147,14 @@ describe("the frame", () => {
 
   it("Open Spark brings the shell back to the Inbox", async () => {
     const fake = await mount();
-    fireEvent.click(rail("Settings"));
+    fireEvent.click(rail("Actions"));
     await waitFor(() => {
-      expect(rail("Settings").getAttribute("aria-current")).toBe("page");
+      expect(rail("Actions").getAttribute("aria-current")).toBe("page");
     });
     act(() => {
       fake.emitMainToggled(false);
     });
-    expect(rail("Settings").getAttribute("aria-current")).toBe("page");
+    expect(rail("Actions").getAttribute("aria-current")).toBe("page");
     act(() => {
       fake.emitMainToggled(true);
     });
@@ -376,20 +376,22 @@ describe("search", () => {
 });
 
 describe("destinations and Esc", () => {
-  it("G A was Actions: stable has no such destination, and a lone A does nothing", async () => {
+  it("G A goes to Actions; a lone A does nothing", async () => {
     await mount();
     press("a");
     expect(rail("Inbox").getAttribute("aria-current")).toBe("page");
 
     press("g");
     press("a");
-    expect(rail("Inbox").getAttribute("aria-current")).toBe("page");
-    expect(screen.queryByRole("button", { name: "Actions" })).toBeNull();
+    expect(rail("Actions").getAttribute("aria-current")).toBe("page");
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Actions" }),
+    ).toBeTruthy();
   });
 
   it("the rail reaches every destination by click and the active one is current", async () => {
     await mount();
-    for (const name of ["Settings", "Inbox"]) {
+    for (const name of ["Actions", "Inbox"]) {
       fireEvent.click(rail(name));
       expect(rail(name).getAttribute("aria-current")).toBe("page");
       expect(screen.getByRole("heading", { level: 1, name })).toBeTruthy();
@@ -398,6 +400,8 @@ describe("destinations and Esc", () => {
 
   it("Mod+, opens Settings and Esc returns to where you were", async () => {
     await mount();
+    press("g");
+    press("a");
     press(",", mod);
     expect(rail("Settings").getAttribute("aria-current")).toBe("page");
     expect(
@@ -411,7 +415,7 @@ describe("destinations and Esc", () => {
     });
 
     press("Escape");
-    expect(rail("Inbox").getAttribute("aria-current")).toBe("page");
+    expect(rail("Actions").getAttribute("aria-current")).toBe("page");
     expect(rail("Settings").getAttribute("aria-current")).toBeNull();
   });
 
@@ -724,23 +728,53 @@ describe("Settings → Appearance", () => {
   });
 });
 
-/** Opens `title` from the palette's Notes group (`note.search`), by click. */
-async function openFromPalette(title: string) {
-  press("k", mod);
-  const box = await screen.findByRole("combobox", { name: "Command palette" });
-  fireEvent.change(box, { target: { value: title } });
-  const results = screen.getByRole("listbox", { name: "Results" });
-  const hit = await waitFor(() => {
-    const row = within(results)
-      .getAllByRole("option")
-      .find((o) => o.id.startsWith("shell-palette-note-"));
-    expect(row?.textContent).toContain(title);
-    return row as HTMLElement;
-  });
-  fireEvent.click(hit);
-}
-
 describe("the other destinations and panes, through the shell", () => {
+  it("the footer follows Actions: only keys that work there", async () => {
+    const fake = makeShellFake([FIRST]);
+    fake.on("actions.list", () => ({
+      groups: { overdue: [], dueSoon: [], later: [], undated: [] },
+      done: [],
+    }));
+    await mount(fake);
+    press("g");
+    press("a");
+    await screen.findByText("No actions yet.");
+    for (const label of ["Move", "Done", "Reorder", "Open note", "Filter"]) {
+      expect(footer()).toContain(label);
+    }
+  });
+
+  it("an Action opens its note in the inbox", async () => {
+    const fake = makeShellFake([FIRST, SECOND]);
+    fake.on("actions.list", () => ({
+      groups: {
+        overdue: [],
+        dueSoon: [],
+        later: [],
+        undated: [
+          {
+            id: "a1",
+            noteId: SECOND.id,
+            noteTitle: "Second",
+            text: "Call back",
+            done: false,
+            order: 0,
+            createdAt: "2026-12-01",
+          },
+        ],
+      },
+      done: [],
+    }));
+    await mount(fake);
+    press("g");
+    press("a");
+    fireEvent.click(await screen.findByRole("button", { name: "Second" }));
+    expect(rail("Inbox").getAttribute("aria-current")).toBe("page");
+    await waitFor(() => {
+      expect(selected()?.textContent).toContain("Second");
+    });
+  });
+
   it("an update restart saves what you were typing first, from Settings", async () => {
     const fake = makeShellFake([FIRST]);
     fake.on("update.status", () => ({
@@ -790,9 +824,28 @@ describe("the other destinations and panes, through the shell", () => {
   });
 });
 
-describe("AUDIT-22: navigation under active search", () => {
-  it("a note opened from the palette clears an active search that hides it", async () => {
+describe("AUDIT-22: navigation under active search and off-page deletion", () => {
+  it("jumpToNote from Actions clears an active search filter and selects the target note", async () => {
     const fake = makeShellFake([FIRST, SECOND, THIRD], defaultSettings());
+    fake.on("actions.list", () => ({
+      groups: {
+        overdue: [],
+        dueSoon: [],
+        later: [],
+        undated: [
+          {
+            id: "a1",
+            noteId: FIRST.id,
+            noteTitle: "First",
+            text: "Follow up on alpha",
+            done: false,
+            order: 0,
+            createdAt: "2026-12-01",
+          },
+        ],
+      },
+      done: [],
+    }));
     await mount(fake);
 
     // Filter the inbox to only match SECOND ("beta"), hiding FIRST.
@@ -805,14 +858,17 @@ describe("AUDIT-22: navigation under active search", () => {
       expect(selected()?.textContent).toContain("Second");
     });
 
-    await openFromPalette("First");
+    // Go to Actions and jump to FIRST (filtered out by "beta").
+    press("g");
+    press("a");
+    fireEvent.click(await screen.findByRole("button", { name: "First" }));
 
     expect(rail("Inbox").getAttribute("aria-current")).toBe("page");
     expect(
       screen.getByRole<HTMLInputElement>("textbox", { name: "Search notes" })
         .value,
     ).toBe("");
-    // Reader opens FIRST and selection does NOT snap back to SECOND.
+    // Reader opens FIRST immediately and selection does NOT snap back to SECOND.
     await waitFor(() => {
       expect(screen.getByLabelText<HTMLInputElement>("Note title").value).toBe(
         "First",
@@ -822,6 +878,49 @@ describe("AUDIT-22: navigation under active search", () => {
       expect(screen.getAllByRole("option")).toHaveLength(3);
     });
     expect(selected()?.textContent).toContain("First");
+  });
+
+  it("clears arriving selection if the off-page target note is deleted before landing", async () => {
+    const offPage = note(0, "Off-page", "old note");
+    const fake = makeShellFake([FIRST, SECOND, THIRD], defaultSettings());
+    fake.on("actions.list", () => ({
+      groups: {
+        overdue: [],
+        dueSoon: [],
+        later: [],
+        undated: [
+          {
+            id: "a-off",
+            noteId: offPage.id,
+            noteTitle: "Off-page",
+            text: "Deleted elsewhere",
+            done: false,
+            order: 0,
+            createdAt: "2026-12-01",
+          },
+        ],
+      },
+      done: [],
+    }));
+    await mount(fake);
+
+    press("g");
+    press("a");
+    fireEvent.click(await screen.findByRole("button", { name: "Off-page" }));
+    expect(rail("Inbox").getAttribute("aria-current")).toBe("page");
+
+    // Off-page note is deleted before it ever appears in notes.notes.
+    fake.emitNote({ noteId: offPage.id, rev: 1, change: "deleted" });
+
+    // Selection recovers to the top visible note instead of staying stuck.
+    await waitFor(() => {
+      expect(selected()?.textContent).toContain("Third");
+    });
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLInputElement>("Note title").value).toBe(
+        "Third",
+      );
+    });
   });
 });
 
@@ -1173,6 +1272,25 @@ describe("note colors through the shell (F4–F7)", () => {
 
   it("F4: opening a note the filter hides clears the filter, not the search", async () => {
     const fake = colored();
+    fake.on("actions.list", () => ({
+      groups: {
+        overdue: [],
+        dueSoon: [],
+        later: [],
+        undated: [
+          {
+            id: "a1",
+            noteId: STANDUP.id,
+            noteTitle: "Standup",
+            text: "Ship it",
+            done: false,
+            order: 0,
+            createdAt: "2026-12-01",
+          },
+        ],
+      },
+      done: [],
+    }));
     await mount(fake);
     const field = screen.getByRole<HTMLInputElement>("textbox", {
       name: "Search notes",
@@ -1186,7 +1304,9 @@ describe("note colors through the shell (F4–F7)", () => {
       expect(screen.getAllByRole("option")).toHaveLength(1);
     });
 
-    await openFromPalette("Standup");
+    press("g");
+    press("a");
+    fireEvent.click(await screen.findByRole("button", { name: "Standup" }));
     await waitFor(() => {
       expect(screen.getAllByRole("option")).toHaveLength(3);
     });

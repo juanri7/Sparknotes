@@ -8,6 +8,7 @@
 import { describe, expect, it } from "vitest";
 import type { PlatformInfo } from "@neutron/contracts";
 import {
+  CHORD_LEADERS,
   COMMANDS,
   PALETTE_HINTS,
   ariaShortcut,
@@ -15,6 +16,7 @@ import {
   hintFor,
   inboxHints,
   keycaps,
+  matchChord,
   toBinding,
 } from "./commands.js";
 import { resolveShellKey, type KeyContext } from "./keys.js";
@@ -40,7 +42,7 @@ function key(init: Partial<KeyboardEvent> & { key: string }): KeyboardEvent {
 const ctrl = (k: string, init: Partial<KeyboardEvent> = {}) =>
   key({ key: k, ctrlKey: true, ...init });
 
-const LIST: KeyContext = { dest: "inbox", region: "list" };
+const LIST: KeyContext = { dest: "inbox", region: "list", chord: null };
 const act = (e: KeyboardEvent, ctx: Partial<KeyContext> = {}) =>
   resolveShellKey(e, { ...LIST, ...ctx });
 const cmdOf = (e: KeyboardEvent, ctx: Partial<KeyContext> = {}) => {
@@ -56,9 +58,11 @@ describe("the registry", () => {
     expect(keys("search")).toEqual(["/", "Mod+F"]);
     expect(keys("list")).toEqual(["Mod+1"]);
     expect(keys("editor")).toEqual(["Mod+2"]);
+    expect(keys("go.actions")).toEqual(["G A"]);
     expect(keys("settings")).toEqual(["Mod+,"]);
     expect(keys("window.close")).toEqual(["Mod+W"]);
     expect(keys("delete")).toEqual(["Mod+Backspace", "Delete"]);
+    expect(keys("note.actions")).toEqual(["Mod+."]);
     expect(keys("undo")).toEqual(["Mod+Z"]);
     expect(keys("text.reset")).toEqual(["Mod+0"]);
     expect(keys("color")).toEqual(["C"]);
@@ -71,10 +75,11 @@ describe("the registry", () => {
     for (const c of COMMANDS) expect(c.title).not.toBe("");
   });
 
-  it("draws keycaps per platform: Ctrl on Windows, ⌘ on a Mac", () => {
+  it("draws keycaps per platform: Ctrl on Windows, ⌘ on a Mac, two caps for a chord", () => {
     expect(keycaps(command("palette"), PLATFORM)).toEqual(["Ctrl K"]);
     expect(keycaps(command("palette"), MAC)).toEqual(["⌘K"]);
     expect(keycaps(command("settings"), MAC)).toEqual(["⌘,"]);
+    expect(keycaps(command("go.actions"), PLATFORM)).toEqual(["G", "A"]);
     expect(keycaps(command("delete"), PLATFORM)).toEqual(["Ctrl ⌫"]);
   });
 
@@ -85,9 +90,10 @@ describe("the registry", () => {
     expect(keycaps(command("capture"), PLATFORM)).toEqual(["F2"]);
   });
 
-  it("names the keys for assistive tech, except the OS's own key", () => {
+  it("names the keys for assistive tech, except chords and the OS's own key", () => {
     expect(ariaShortcut(command("palette"), PLATFORM)).toBe("Control+K");
     expect(ariaShortcut(command("palette"), MAC)).toBe("Meta+K");
+    expect(ariaShortcut(command("go.actions"), PLATFORM)).toBeUndefined();
     expect(ariaShortcut(command("capture"), PLATFORM)).toBeUndefined();
   });
 
@@ -133,6 +139,7 @@ describe("keys fire where the spec says", () => {
       ["2", "editor"],
       [",", "settings"],
       ["w", "window.close"],
+      [".", "note.actions"],
       ["z", "undo"],
     ] as const) {
       expect(cmdOf(ctrl(k))).toBe(id);
@@ -154,32 +161,37 @@ describe("keys fire where the spec says", () => {
     expect(act(ctrl("k", { altKey: true }))).toBeNull();
   });
 
-  it("bare keys never fire while typing", () => {
+  it("bare keys and chords never fire while typing", () => {
     const input = document.createElement("input");
     const ta = document.createElement("textarea");
     for (const target of [input, ta]) {
       const ctx = { region: "editor" as const };
       expect(act(key({ key: "/", target }), ctx)).toBeNull();
-      expect(act(key({ key: "c", target }), ctx)).toBeNull();
+      expect(act(key({ key: "g", target }), ctx)).toBeNull();
+      expect(act(key({ key: "a", target }), { ...ctx, chord: "g" })).toBeNull();
       expect(act(key({ key: "ArrowDown", target }), ctx)).toBeNull();
     }
   });
 
   it("/ opens the search from anywhere that is not a text field", () => {
     expect(cmdOf(key({ key: "/" }))).toBe("search");
-    expect(
-      cmdOf(key({ key: "/" }), { dest: "settings", region: "other" }),
-    ).toBe("search");
+    expect(cmdOf(key({ key: "/" }), { dest: "actions", region: "other" })).toBe(
+      "search",
+    );
     // German layouts type / with Shift: still the search.
     expect(cmdOf(key({ key: "/", shiftKey: true }))).toBe("search");
     // Ctrl+/ is not /.
     expect(act(ctrl("/"))).toBeNull();
   });
 
-  it("G and A were Actions' chord: stable binds neither, and Mod+. is free", () => {
-    expect(act(key({ key: "g" }))).toBeNull();
+  it("G then A goes to Actions; a lone letter does nothing", () => {
+    expect(CHORD_LEADERS.has("g")).toBe(true);
+    expect(act(key({ key: "g" }))).toEqual({ type: "chord", leader: "g" });
+    expect(cmdOf(key({ key: "a" }), { chord: "g" })).toBe("go.actions");
+    expect(matchChord("g", "c")).toBeUndefined();
     expect(act(key({ key: "a" }))).toBeNull();
-    expect(act(ctrl("."))).toBeNull();
+    expect(matchChord("g", "x")).toBeUndefined();
+    expect(matchChord("x", "a")).toBeUndefined();
   });
 
   it("C is the note's color, off the list or the reader, never while typing (F5)", () => {
@@ -251,7 +263,7 @@ describe("keys fire where the spec says", () => {
     expect(act(key({ key: "Home" }))).toEqual({ type: "move", to: "first" });
     expect(act(key({ key: "End" }))).toEqual({ type: "move", to: "last" });
     expect(act(key({ key: "Enter" }))).toEqual({ type: "open" });
-    expect(act(key({ key: "ArrowDown" }), { dest: "settings" })).toBeNull();
+    expect(act(key({ key: "ArrowDown" }), { dest: "actions" })).toBeNull();
     expect(act(key({ key: "ArrowDown" }), { region: "other" })).toBeNull();
   });
 });

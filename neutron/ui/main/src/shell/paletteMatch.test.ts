@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchLabel, rank } from "./paletteMatch.js";
+import { matchLabel, parseQuery, rank } from "./paletteMatch.js";
 
 const hit = (label: string, query: string): string | null => {
   const m = matchLabel(label, query);
@@ -43,6 +43,22 @@ describe("matchLabel", () => {
   it("can be strict, for labels that a search index already matched", () => {
     expect(matchLabel("Enrich note", "ent", { loose: false })).toBeNull();
     expect(hit("Enrich note", "note")).toBe("note");
+  });
+});
+
+describe("parseQuery", () => {
+  it("turns an Action: prefix into the Actions-only filter", () => {
+    expect(parseQuery("Action: call")).toEqual({
+      actionsOnly: true,
+      query: "call",
+    });
+    expect(parseQuery("action:")).toEqual({ actionsOnly: true, query: "" });
+    expect(parseQuery("actions: x")).toEqual({
+      actionsOnly: true,
+      query: "x",
+    });
+    expect(parseQuery("act")).toEqual({ actionsOnly: false, query: "act" });
+    expect(parseQuery("go Action: x").actionsOnly).toBe(false);
   });
 });
 

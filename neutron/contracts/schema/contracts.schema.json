@@ -3107,6 +3107,306 @@
       ],
       "title": "SystemUninstallResponse"
     },
+    "ActionsListResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "groups": {
+                  "type": "object",
+                  "properties": {
+                    "overdue": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/definitions/ActionItem"
+                      }
+                    },
+                    "dueSoon": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/definitions/ActionItem"
+                      }
+                    },
+                    "later": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/definitions/ActionItem"
+                      }
+                    },
+                    "undated": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/definitions/ActionItem"
+                      }
+                    }
+                  },
+                  "required": ["overdue", "dueSoon", "later", "undated"],
+                  "additionalProperties": false,
+                  "title": "ActionGroup"
+                },
+                "done": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/ActionItem"
+                  }
+                }
+              },
+              "required": ["groups", "done"],
+              "additionalProperties": false,
+              "title": "ActionsListValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "ActionsListResponse"
+    },
+    "ActionsToggleRequest": {
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "$ref": "#/definitions/Ulid"
+        },
+        "actionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "done": {
+          "type": "boolean"
+        }
+      },
+      "required": ["noteId", "actionId", "done"],
+      "additionalProperties": false,
+      "title": "ActionsToggleRequest"
+    },
+    "ActionsToggleResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/ActionItem"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "ActionsToggleResponse"
+    },
+    "ActionsReorderRequest": {
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "$ref": "#/definitions/Ulid"
+        },
+        "actionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["up", "down"]
+        }
+      },
+      "required": ["noteId", "actionId", "direction"],
+      "additionalProperties": false,
+      "title": "ActionsReorderRequest"
+    },
+    "ActionsReorderResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/ActionItem"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "ActionsReorderResponse"
+    },
+    "ActionsSetDueRequest": {
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "$ref": "#/definitions/Ulid"
+        },
+        "actionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "due": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["noteId", "actionId", "due"],
+      "additionalProperties": false,
+      "title": "ActionsSetDueRequest"
+    },
+    "ActionsSet_dueResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/ActionItem"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "ActionsSet_dueResponse"
+    },
+    "ActionsCreateRequest": {
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "$ref": "#/definitions/Ulid"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "due": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        }
+      },
+      "required": ["noteId", "text"],
+      "additionalProperties": false,
+      "title": "ActionsCreateRequest"
+    },
+    "ActionsCreateResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/ActionItem"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "ActionsCreateResponse"
+    },
     "ExportRunRequest": {
       "type": "object",
       "properties": {
@@ -3453,6 +3753,58 @@
       "required": ["enabled"],
       "additionalProperties": false,
       "title": "AutostartValue"
+    },
+    "ActionItem": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "noteId": {
+          "$ref": "#/definitions/Ulid"
+        },
+        "noteTitle": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "due": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "done": {
+          "type": "boolean"
+        },
+        "doneAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+          "title": "DateTime"
+        },
+        "order": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "createdAt": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        }
+      },
+      "required": [
+        "id",
+        "noteId",
+        "noteTitle",
+        "text",
+        "done",
+        "order",
+        "createdAt"
+      ],
+      "additionalProperties": false,
+      "title": "ActionItem"
     }
   },
   "commands": {
@@ -3782,6 +4134,46 @@
       },
       "response": {
         "$ref": "#/definitions/SystemUninstallResponse"
+      }
+    },
+    "actions.list": {
+      "request": {
+        "$ref": "#/definitions/Empty"
+      },
+      "response": {
+        "$ref": "#/definitions/ActionsListResponse"
+      }
+    },
+    "actions.toggle": {
+      "request": {
+        "$ref": "#/definitions/ActionsToggleRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/ActionsToggleResponse"
+      }
+    },
+    "actions.reorder": {
+      "request": {
+        "$ref": "#/definitions/ActionsReorderRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/ActionsReorderResponse"
+      }
+    },
+    "actions.set_due": {
+      "request": {
+        "$ref": "#/definitions/ActionsSetDueRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/ActionsSet_dueResponse"
+      }
+    },
+    "actions.create": {
+      "request": {
+        "$ref": "#/definitions/ActionsCreateRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/ActionsCreateResponse"
       }
     },
     "export.run": {

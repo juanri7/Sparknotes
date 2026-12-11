@@ -232,6 +232,34 @@ identifier = "allow-system-uninstall"
 description = "Allow the system_uninstall command (system.uninstall). Main window only."
 commands.allow = ["system_uninstall"]
 
+# Task 19 (CAP-11/FR-23): actions commands (actions.list / actions.toggle /
+# actions.reorder / actions.set_due). Main window only.
+[[permission]]
+identifier = "allow-actions-list"
+description = "Allow the actions_list command (actions.list). Main window only."
+commands.allow = ["actions_list"]
+
+[[permission]]
+identifier = "allow-actions-toggle"
+description = "Allow the actions_toggle command (actions.toggle). Main window only."
+commands.allow = ["actions_toggle"]
+
+[[permission]]
+identifier = "allow-actions-reorder"
+description = "Allow the actions_reorder command (actions.reorder). Main window only."
+commands.allow = ["actions_reorder"]
+
+[[permission]]
+identifier = "allow-actions-set-due"
+description = "Allow the actions_set_due command (actions.set_due). Main window only."
+commands.allow = ["actions_set_due"]
+
+# Wave 2 E: line to action (actions.create). Main window only.
+[[permission]]
+identifier = "allow-actions-create"
+description = "Allow the actions_create command (actions.create). Main window only."
+commands.allow = ["actions_create"]
+
 [[permission]]
 identifier = "allow-export-run"
 description = "Allow the export_run command (export.run). Main window only."
@@ -314,6 +342,11 @@ permissions = [
   "allow-update-defer",
   "allow-update-rollback",
   "allow-system-uninstall",
+  "allow-actions-list",
+  "allow-actions-toggle",
+  "allow-actions-reorder",
+  "allow-actions-set-due",
+  "allow-actions-create",
   "allow-bench-marker",
   "allow-bench-marker-data",
 ]

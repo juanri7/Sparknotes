@@ -329,6 +329,24 @@ impl NoteRepo for InMemoryNoteRepo {
         ok_result(n)
     }
 
+    async fn list_notes_with_actions(&self) -> NeutronResult<Vec<NoteRecord>> {
+        let mut out: Vec<NoteRecord> = self
+            .notes
+            .lock()
+            .expect("note repo lock")
+            .values()
+            .filter(|n| {
+                n.meta
+                    .get("actions")
+                    .and_then(|v| v.as_array())
+                    .is_some_and(|arr| !arr.is_empty())
+            })
+            .cloned()
+            .collect();
+        out.sort_by(|a, b| b.id.cmp(&a.id));
+        ok_result(out)
+    }
+
     async fn save_notes_batch(&self, notes: Vec<NoteRecord>) -> NeutronResult<Vec<NoteRecord>> {
         for note in &notes {
             if note.id.is_empty() {

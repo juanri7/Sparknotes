@@ -64,7 +64,6 @@ describe("host handler registration", () => {
 const REMOVED = [
   "chat.send",
   "enrich.start",
-  "actions.list",
   "provider.list",
   "secret.set",
   "export.import",
@@ -106,6 +105,16 @@ describe("stable leaves removed commands unknown to the host", () => {
       : handlers.has(handler)
         ? "handled"
         : `Command ${handler} not found`;
+
+  it.each([
+    "actions.list",
+    "actions.toggle",
+    "actions.reorder",
+    "actions.set_due",
+    "actions.create",
+  ])("%s is granted and handled (Actions ships in stable)", (command) => {
+    expect(answer(toHandlerName(command))).toBe("handled");
+  });
 
   it.each(REMOVED)("%s is refused as an unknown command", (command) => {
     const handler = toHandlerName(command);

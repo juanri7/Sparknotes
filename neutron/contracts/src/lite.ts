@@ -11,6 +11,7 @@
  */
 import type {
   AccessibilityStatus,
+  ActionItem,
   Appearance,
   AttachmentInfo,
   AttachmentMime,
@@ -51,6 +52,7 @@ import type {
 
 export type {
   AccessibilityStatus,
+  ActionItem,
   Appearance,
   AttachmentInfo,
   AttachmentMime,

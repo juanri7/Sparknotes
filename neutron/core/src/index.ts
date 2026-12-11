@@ -31,6 +31,20 @@ export function applyBody(note: Note, body: string, now: string): Note {
 export { matchesNote, parseSearchQuery } from "./search.js";
 export type { SearchQuery, SearchTerm, SearchTermKind } from "./search.js";
 
+// actions — CAP-11 action items: parse from note meta, group by due date,
+// toggle/reorder/filter (task 19).
+export {
+  addDays,
+  filterActionItems,
+  groupActionItems,
+  isDueDate,
+  parseActionItems,
+  reorderActionItem,
+  serializeActionItems,
+  toggleActionItem,
+} from "./actions.js";
+export type { ActionGroup, ActionItem, GroupedActions } from "./actions.js";
+
 // export — documented open format: Markdown + YAML frontmatter per note,
 // manifest.json for app data, secrets never exported (task 21, CAP-16).
 export {

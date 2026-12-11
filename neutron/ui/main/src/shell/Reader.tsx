@@ -13,12 +13,18 @@
  * and marks render in place, pasted or dropped images go through
  * `attachment.put` and show inline, and the flat Gallery strip below the body
  * still lists the note's images with Remove.
+ *
+ * Wave 2 E (line to action): "+ Action" on a body line opens a popover that
+ * adds the line to the note's actions (`actions.create`); the body is never
+ * edited. An action's line shows its checkbox (`actions.toggle`) and due
+ * chip.
  */
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 import type { AttachmentMime, Note, PlatformInfo } from "@neutron/contracts";
 import { stripAttachmentMarkdown } from "@neutron/core";
 import type { MentionChar } from "../editor/extensions.js";
+import { lineActionsOf } from "../editor/lineActions.js";
 import {
   chipTarget,
   suggestMentions,
@@ -31,6 +37,7 @@ import { resolveAssetUrl } from "./assetUrl.js";
 import { Banner, Icon } from "./chrome.js";
 import { ColorButton, type ReaderColor } from "./colors.js";
 import { editedAgo, tagLabel } from "./format.js";
+import { LineActionPopover } from "./LineActionPopover.js";
 
 /** Encode a Blob to standard base64 in chunks (avoids call-stack overflow on multi-MB images). */
 async function blobToBase64(blob: Blob): Promise<string> {
@@ -71,6 +78,10 @@ interface Props {
   onOpenRelation?: (target: RelationTarget) => void;
   /** Wave 4A: put the caret on a body line of this note (a relation's bullet). */
   jumpTo?: { noteId: string; line: number; seq: number } | null;
+  /** A line became an action (the shell's toast). */
+  onActionAdded?: () => void;
+  /** Where "Turn line into action" on the caret's line is published. */
+  lineActionRef?: { current: (() => void) | null };
   /** Wave 2: the note's color button, first in the header's actions. */
   color?: ReaderColor;
 }
@@ -87,6 +98,8 @@ export const Reader = memo(function Reader({
   onDelete,
   onOpenRelation,
   jumpTo = null,
+  onActionAdded,
+  lineActionRef,
   color,
 }: Props): React.JSX.Element {
   const ed = useNoteEditor(host, noteId, getCached, cacheNote);
@@ -241,6 +254,59 @@ export const Reader = memo(function Reader({
     }
   };
 
+  // ---- Line to action ---------------------------------------------------------
+  const rawActions = ed.note?.meta?.["actions"];
+  const actions = useMemo(() => lineActionsOf(rawActions), [rawActions]);
+  const [pick, setPick] = useState<{ text: string; anchor: DOMRect } | null>(
+    null,
+  );
+  const [actionError, setActionError] = useState<string | null>(null);
+  useEffect(() => {
+    setPick(null);
+    setActionError(null);
+  }, [noteId]);
+  const closePick = useCallback(
+    (back: boolean) => {
+      setPick(null);
+      if (back) bodyRef.current?.focus();
+    },
+    [bodyRef],
+  );
+  const actionFailed = (err: unknown) => {
+    setActionError(err instanceof Error ? err.message : String(err));
+  };
+  // A line sent to actions.create offers no "+ Action" until the note
+  // reloads, so a second click can't send it again.
+  const [sent, setSent] = useState<readonly string[]>([]);
+  useEffect(() => {
+    setSent([]);
+  }, [rawActions]);
+  const addAction = (text: string, due?: string) => {
+    const line = pick?.text ?? text;
+    closePick(true);
+    if (!noteId) return;
+    setSent((s) => [...s, line]);
+    void host
+      .invoke("actions.create", {
+        noteId,
+        text,
+        ...(due !== undefined && { due }),
+      })
+      .then(
+        () => onActionAdded?.(),
+        (err: unknown) => {
+          setSent((s) => s.filter((t) => t !== line));
+          actionFailed(err);
+        },
+      );
+  };
+  const toggleAction = (actionId: string, done: boolean) => {
+    if (!noteId) return;
+    void host
+      .invoke("actions.toggle", { noteId, actionId, done })
+      .catch(actionFailed);
+  };
+
   if (!noteId) return <section className="shell-reader" aria-label="Note" />;
   if (!ed.note) {
     return (
@@ -339,6 +405,28 @@ export const Reader = memo(function Reader({
           }}
         />
       )}
+      {actionError !== null && (
+        <Banner
+          alert
+          label="Couldn't update Actions."
+          cause="Your note is unchanged."
+          detail={actionError}
+          action={{
+            label: "Dismiss",
+            run: () => {
+              setActionError(null);
+            },
+          }}
+        />
+      )}
+      {pick && (
+        <LineActionPopover
+          text={pick.text}
+          anchor={pick.anchor}
+          onAdd={addAction}
+          onClose={closePick}
+        />
+      )}
       <div className="shell-reader-scroll">
         <input
           ref={titleRef}
@@ -410,6 +498,11 @@ export const Reader = memo(function Reader({
               ? { line: jumpTo.line, seq: jumpTo.seq }
               : null
           }
+          actions={actions}
+          sent={sent}
+          onToggleAction={toggleAction}
+          onLineAction={setPick}
+          {...(lineActionRef && { lineActionRef })}
         />
         {attachments.length > 0 && (
           <div className="shell-attachments" aria-label="Attachments">

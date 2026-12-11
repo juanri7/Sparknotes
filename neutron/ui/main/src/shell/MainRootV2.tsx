@@ -6,8 +6,8 @@
  * Owns the view state (destination, selection, search, focus requests); the
  * host owns everything durable (AD-3). Appearance is read from settings and
  * set on <html> here, so a change shows on the next frame and persists through
- * `settings.update` (CAP-19, AD-18). Every settings pane is a Gallery view
- * (`panes.css`) that keeps the old view's logic.
+ * `settings.update` (CAP-19, AD-18). Actions and every settings
+ * pane are Gallery views (`panes.css`) that keep the old views' logic.
  *
  * First run (S16-S17) takes the whole window while `onboardingCompletedAt` is
  * absent; Settings > General replays it.
@@ -33,9 +33,11 @@ import type {
   NoteColor,
   PlatformInfo,
 } from "@neutron/contracts";
+import type { MurState } from "@neutron/ui-companion";
 import type { HotkeyStatus, ShellHost } from "../host.js";
 import { isTextField } from "../keymap.js";
 import { useNotes } from "../notes.js";
+import { ActionsView } from "../ActionsView.js";
 import {
   applyAppearance,
   resolveAppearance,
@@ -58,6 +60,7 @@ import {
   type ToastState,
 } from "./chrome.js";
 import {
+  CHORD_MS,
   COMMANDS,
   PALETTE_HINTS,
   ariaShortcut,
@@ -85,17 +88,27 @@ import { useUpdate, type UseUpdate } from "./useUpdate.js";
 
 const TITLES: Record<Dest, string> = {
   inbox: "Inbox",
+  actions: "Actions",
   settings: "Settings",
 };
 
 /** What `Mod+Z` can take back, newest last. Typing in the editor ends the chance. */
-type Undo = { noteId: string; title: string };
+type Undo =
+  | { kind: "delete"; noteId: string; title: string }
+  | { kind: "done"; noteId: string; actionId: string; text: string };
 
 /** Deletes in a row each stay undoable, up to this many. */
 const UNDO_DEPTH = 20;
 
 /** The rail's dot while an update waits. */
 const UPDATE_DOT = { settings: "update available" } as const;
+const MODIFIER_KEYS: ReadonlySet<string> = new Set([
+  "Shift",
+  "Control",
+  "Alt",
+  "AltGraph",
+  "Meta",
+]);
 
 type FocusTarget = "list" | "editor" | "search" | "settings";
 
@@ -321,7 +334,7 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
     setSelectedId(id);
   }, []);
   // A note the user just brought into view (new, restored, opened from the
-  // palette) may reach the list a beat after the
+  // palette, Actions, or Review) may reach the list a beat after the
   // selection: keep the selection until it does, instead of falling back to
   // the newest note.
   const arriving = useRef<string | null>(null);
@@ -385,6 +398,19 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
   /** The reader publishes its autosave flush here: a delete, review, or update restart never loses a draft. */
   const flushRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const flushEditor = useCallback(() => flushRef.current(), []);
+  /** The reader publishes "Turn line into action" here; null in Original. */
+  const lineActionRef = useRef<(() => void) | null>(null);
+  const onActionAdded = useCallback(() => {
+    showToast("Added to Actions.", {
+      action: {
+        label: "View",
+        run: () => {
+          go("actions");
+        },
+      },
+    });
+  }, [showToast, go]);
+
   // Lift updater subscription to the root so startup `update.applied` /
   // unhealthy rollback notifications are never missed while Settings → General
   // is unmounted.
@@ -512,6 +538,23 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
     }
   }, [notes, noteIndexById, selectedId]);
 
+  /** Mur reacts to what the user did: a transient state, then back to idle. */
+  const [flash, setFlash] = useState<MurState | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const murFlash = useCallback((state: MurState, ms: number) => {
+    setFlash(state);
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => {
+      setFlash(null);
+    }, ms);
+  }, []);
+  useEffect(
+    () => () => {
+      if (flashTimer.current) clearTimeout(flashTimer.current);
+    },
+    [],
+  );
+
   const noteName = useCallback(
     (id: string): string => {
       const n = getCached(id);
@@ -527,6 +570,7 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
   const dropUndo = useCallback((u: Undo) => {
     setUndos((s) => s.filter((x) => x !== u));
   }, []);
+  const mur: MurState = flash ?? "idle";
 
   // Delete (H17): the note is only marked, and comes back with Undo. No
   // confirmation. The selection moves to the neighbour first, so the reader
@@ -534,7 +578,7 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
   // delete, so restoring brings back what was typed.
   const deleting = useRef(false);
   const restore = useCallback(
-    async (u: Undo) => {
+    async (u: Undo & { kind: "delete" }) => {
       dropUndo(u);
       try {
         await host.invoke("note.restore", { id: u.noteId });
@@ -564,7 +608,7 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
         selectNote(next?.id ?? null);
       }
       await host.invoke("note.delete", { id });
-      const u: Undo = { noteId: id, title };
+      const u: Undo = { kind: "delete", noteId: id, title };
       pushUndo(u);
       showToast(
         `Deleted '${title}'.`,
@@ -589,12 +633,68 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
   const trashRef = useRef(trash);
   trashRef.current = trash;
 
+  // Actions: checking one off is a small win. Mur is happy and the toast
+  // says so, with Undo; reopening one (Undo, or from Completed) says so too.
+  const reopenAction = useCallback(
+    async (u: Undo & { kind: "done" }) => {
+      dropUndo(u);
+      try {
+        await host.invoke("actions.toggle", {
+          noteId: u.noteId,
+          actionId: u.actionId,
+          done: false,
+        });
+        showToast(`Reopened '${clip(u.text)}'.`);
+      } catch {
+        showToast(`Couldn't reopen '${clip(u.text)}'.`);
+      }
+    },
+    [dropUndo, host, showToast],
+  );
+  const onActionToggled = useCallback(
+    (item: { noteId: string; id: string; text: string }, done: boolean) => {
+      if (!done) {
+        setUndos((s) =>
+          s.filter(
+            (u) =>
+              !(
+                u.kind === "done" &&
+                u.noteId === item.noteId &&
+                u.actionId === item.id
+              ),
+          ),
+        );
+        showToast(`Reopened '${clip(item.text)}'.`);
+        return;
+      }
+      const u: Undo = {
+        kind: "done",
+        noteId: item.noteId,
+        actionId: item.id,
+        text: item.text,
+      };
+      pushUndo(u);
+      murFlash("happy", 2200);
+      showToast(`Done: '${clip(item.text)}'.`, {
+        action: {
+          label: `Undo ${keyLabel("Mod+Z", platform)}`,
+          run: () => {
+            void reopenAction(u);
+          },
+        },
+        sticky: true,
+      });
+    },
+    [pushUndo, murFlash, showToast, platform, reopenAction],
+  );
   const onDeleteNote = useCallback((id: string) => {
     void trashRef.current(id);
   }, []);
   const onNoteRestored = useCallback(
     (id: string) => {
-      setUndos((s) => s.filter((u) => u.noteId !== id));
+      setUndos((s) =>
+        s.filter((u) => !(u.kind === "delete" && u.noteId === id)),
+      );
       if (toastDeleteNoteIdRef.current === id) dismissToast();
       void refreshNote(id, "updated");
     },
@@ -602,7 +702,11 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
   );
   const onNotePurged = useCallback(
     (id: string | null) => {
-      setUndos((s) => s.filter((u) => !(id === null || u.noteId === id)));
+      setUndos((s) =>
+        s.filter(
+          (u) => !(u.kind === "delete" && (id === null || u.noteId === id)),
+        ),
+      );
       if (
         toastDeleteNoteIdRef.current !== null &&
         (id === null || toastDeleteNoteIdRef.current === id)
@@ -619,28 +723,31 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
     });
   }, [host, showToast]);
 
+  // The chord leader (`G`) waiting for its second key, and when it was pressed.
+  const chordRef = useRef<{ leader: string; at: number } | null>(null);
+
   // ---- the command palette (S5) -------------------------------------------
 
-  const [palette, setPalette] = useState(false);
+  const [palette, setPalette] = useState<{ query: string } | null>(null);
   const [palettePos, setPalettePos] = useState({ at: 0, total: 0 });
   const paletteOpener = useRef<HTMLElement | null>(null);
   const paletteWasOpen = useRef(false);
   /** What a chosen row does, once the palette has closed and given focus back. */
   const pendingRun = useRef<(() => void) | null>(null);
-  const openPalette = () => {
+  const openPalette = (query = "") => {
     paletteOpener.current =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
     setPalettePos({ at: 0, total: 0 });
-    setPalette(true);
+    setPalette({ query });
   };
   const closePalette = useCallback(() => {
-    setPalette(false);
+    setPalette(null);
   }, []);
   const runPalette = useCallback((fn: () => void) => {
     pendingRun.current = fn;
-    setPalette(false);
+    setPalette(null);
   }, []);
   useEffect(() => {
     if (palette) {
@@ -658,7 +765,7 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
     run?.();
   }, [palette, focusOn]);
 
-  /** Open a note from the palette's Notes group. */
+  /** Open a note from the palette: a note hit, or an action's source note. */
   const openNote = useCallback(
     (id: string) => {
       navigateToNote(id);
@@ -708,6 +815,9 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
       case "palette":
         openPalette();
         return true;
+      case "note.actions":
+        openPalette("Action: ");
+        return true;
       case "capture":
         capture();
         return true;
@@ -719,6 +829,15 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
       case "editor":
         go("inbox");
         focusOn(id === "search" ? "search" : id);
+        return true;
+      case "line.action": {
+        const open = lineActionRef.current;
+        if (!noteOpen || !open) return false;
+        open();
+        return true;
+      }
+      case "go.actions":
+        go("actions");
         return true;
       case "settings":
         go("settings");
@@ -736,8 +855,13 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
         // The newest thing that can be taken back, and only that.
         const u = undos[undos.length - 1];
         if (!u) return false;
+        if (u.kind === "delete") {
+          if (isTextField(target)) return false;
+          void restore(u);
+          return true;
+        }
         if (isTextField(target)) return false;
-        void restore(u);
+        void reopenAction(u);
         return true;
       }
       case "text.reset":
@@ -761,6 +885,9 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
     switch (a.type) {
       case "cmd":
         return exec(a.id, target);
+      case "chord":
+        chordRef.current = { leader: a.leader, at: Date.now() };
+        return true;
       case "open":
         focusOn("editor");
         return true;
@@ -815,10 +942,31 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
   const handleKeyDown = (e: KeyboardEvent) => {
     // The palette answers its own keys; nothing behind it hears them.
     if (e.defaultPrevented || e.isComposing || firstRun || palette) return;
+    // Bare `/` on Actions belongs to ActionsView's own window listener when its
+    // filter input is mounted (our stable listener attaches before child views).
+    if (
+      nav.dest === "actions" &&
+      e.key === "/" &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      document.querySelector('[aria-label="Filter action items"]') !== null
+    ) {
+      return;
+    }
+    const armedChord = chordRef.current;
     const action = resolveShellKey(e, {
       dest: nav.dest,
       region: regionOf(e.target),
+      chord:
+        armedChord && Date.now() - armedChord.at < CHORD_MS
+          ? armedChord.leader
+          : null,
     });
+    // A chord is the leader and the very next key: anything else ends it.
+    if (action?.type !== "chord" && !MODIFIER_KEYS.has(e.key)) {
+      chordRef.current = null;
+    }
     if (action && run(action, e.target)) e.preventDefault();
   };
   const keydownHandlerRef = useRef(handleKeyDown);
@@ -881,7 +1029,7 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
   // The palette's rows: computed lazily only while the palette is open, and
   // kept referentially stable across `palettePos` updates so Palette's fuzzy
   // rank() memo is never invalidated on arrow/hover.
-  const paletteOpen = palette;
+  const paletteOpen = palette !== null;
   const hasCloseWindow = host.closeWindow !== undefined;
   const paletteCommands = useMemo<readonly PaletteEntry[]>(() => {
     if (!paletteOpen) return EMPTY_PALETTE_COMMANDS;
@@ -889,7 +1037,8 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
       (c) =>
         c.palette !== undefined &&
         (c.palette === true || noteOpen) &&
-        (c.id !== "window.close" || hasCloseWindow),
+        (c.id !== "window.close" || hasCloseWindow) &&
+        (c.id !== "line.action" || lineActionRef.current !== null),
     );
     return [
       ...applicable.filter((c) => c.palette === "note"),
@@ -1076,6 +1225,8 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
           bodyRef={bodyRef}
           platformOs={platform.os}
           flushRef={flushRef}
+          lineActionRef={lineActionRef}
+          onActionAdded={onActionAdded}
           onDelete={onDeleteNote}
           onOpenRelation={setRelation}
           jumpTo={jump}
@@ -1105,6 +1256,16 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
         updateState={updateState}
       />
     );
+  } else if (nav.dest === "actions") {
+    other = (
+      <div className="shell-view">
+        <ActionsView
+          host={host}
+          onJumpToNote={navigateToNote}
+          onToggled={onActionToggled}
+        />
+      </div>
+    );
   }
 
   if (firstRun) {
@@ -1124,6 +1285,7 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
     <div className="shell">
       <Rail
         active={nav.dest}
+        mur={mur}
         {...(updateWaiting && { dots: UPDATE_DOT })}
         onGo={(dest) => {
           // Inbox from the rail is always the whole list, even from a
@@ -1147,7 +1309,10 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
             right={newCapture}
           />
         ) : (
-          <Header title={TITLES[nav.dest]} right={savedAutomatically} />
+          <Header
+            title={TITLES[nav.dest]}
+            right={nav.dest === "settings" ? savedAutomatically : newCapture}
+          />
         )}
         <div className="shell-inbox" hidden={nav.dest !== "inbox"}>
           {inbox}
@@ -1162,6 +1327,7 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
           commands={paletteCommands}
           settings={paletteSettings}
           openNote={openNote}
+          initialQuery={palette.query}
           onClose={closePalette}
           onRun={runPalette}
           onPosition={setPalettePos}
@@ -1220,6 +1386,20 @@ function footerFor({
             { keys: ["Esc"], label: "Back" },
           ],
         };
+  }
+  const k = (spec: string) => keyLabel(spec, platform);
+  if (dest === "actions") {
+    return {
+      counter: "",
+      hints: [
+        { keys: ["↑↓"], label: "Move" },
+        { keys: ["Space"], label: "Done" },
+        { keys: ["D"], label: "Due date" },
+        { keys: [k("Alt+↑↓")], label: "Reorder" },
+        { keys: ["↵"], label: "Open note" },
+        { keys: ["/"], label: "Filter" },
+      ],
+    };
   }
   if (empty) {
     return {

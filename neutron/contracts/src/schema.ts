@@ -211,7 +211,7 @@ const NON_HOISTED_TITLES = new Set([
 ]);
 
 /**
- * Promote repeated titled subschemas (e.g. `UpdateStatus`, `KeyRefValue`)
+ * Promote repeated titled subschemas (e.g. `ActionItem`, `KeyRefValue`)
  * into top-level `definitions` so `deref` replaces duplicate inline copies
  * with `$ref`s while keeping typify's generated Rust type names identical.
  */

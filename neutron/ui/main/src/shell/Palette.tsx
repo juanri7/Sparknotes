@@ -3,8 +3,9 @@
  *
  * `Mod+K` from any main-window surface. It is the only floating layer: 640 wide
  * over a flat 72% veil (no blur), anchored 92px from the top. Groups: Commands
- * (the registry, scoped to the open note), Notes (`note.search`) and
- * Settings. `↑/↓` move, `Tab` jumps between groups, `Enter` runs, `Esc` closes.
+ * (the registry, scoped to the open note), Notes (`note.search`), Settings and
+ * Actions (the open action items from `actions.list`; "Action:" filters to
+ * them). `↑/↓` move, `Tab` jumps between groups, `Enter` runs, `Esc` closes.
  * Every command row shows its keycap; the contiguous match is bold.
  *
  * Kept from the old palette: the combobox and listbox a11y (`role="combobox"`
@@ -21,12 +22,14 @@ import type { MainHost } from "../host.js";
 import { Icon, Keycap, type IconName } from "./chrome.js";
 import type { CommandIcon } from "./commands.js";
 import { dateSlot, rowText } from "./format.js";
-import { matchLabel, rank, type Match } from "./paletteMatch.js";
+import { matchLabel, parseQuery, rank, type Match } from "./paletteMatch.js";
 import "./palette.css";
 
 const travel = springCss(motionSprings.travel);
 
+type ActionItem = CommandValue<"actions.list">["done"][number];
 type NoteHit = CommandValue<"note.search">["results"][number];
+const NO_ACTIONS: readonly ActionItem[] = [];
 
 /** A row the app hands in: a command or a settings pane, already filtered for what applies now. */
 export interface PaletteEntry {
@@ -43,8 +46,10 @@ export interface PaletteProps {
   host: MainHost;
   commands: readonly PaletteEntry[];
   settings: readonly { id: string; label: string; run: () => void }[];
-  /** Open a note (from the Notes group). */
+  /** Open a note (from the Notes group, or an action's source note). */
   openNote: (noteId: string) => void;
+  /** What the box starts with: empty, or `Action: ` from `Mod+.`. */
+  initialQuery?: string;
   /** Esc, a click on the veil, or `Mod+K` again. */
   onClose: () => void;
   /** Enter or a click on a row: the app closes the palette and runs it. */
@@ -55,7 +60,7 @@ export interface PaletteProps {
 
 interface Item {
   key: string;
-  group: "commands" | "notes" | "settings";
+  group: "commands" | "notes" | "settings" | "actions";
   label: string;
   match: Match | null;
   aside?: string;
@@ -69,10 +74,22 @@ const GROUPS = [
   { id: "commands", label: "Commands" },
   { id: "notes", label: "Notes" },
   { id: "settings", label: "Settings" },
+  { id: "actions", label: "Actions" },
 ] as const;
 
-/** A typed query keeps the Notes group short. */
-const NOTES_CAP = 6;
+/** The group sizes: a typed query keeps each short; "Action:" lists them all. */
+const CAP = { notes: 6, actions: 4 } as const;
+const ACTIONS_ONLY_CAP = 30;
+
+/** The open items, in the order the Actions view lists them (done ones are apart). */
+function flatten(groups: CommandValue<"actions.list">["groups"]): ActionItem[] {
+  return [
+    ...groups.overdue,
+    ...groups.dueSoon,
+    ...groups.later,
+    ...groups.undated,
+  ];
+}
 
 const EXTRA: Record<string, ReactNode> = {
   plus: <path d="M12 5v14M5 12h14" />,
@@ -130,20 +147,41 @@ export function Palette({
   commands,
   settings,
   openNote,
+  initialQuery = "",
   onClose,
   onRun,
   onPosition,
 }: PaletteProps): React.JSX.Element {
-  const [raw, setRaw] = useState("");
+  const [raw, setRaw] = useState(initialQuery);
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const reduced = useReducedMotion();
-  const needle = raw.trim();
+  const { actionsOnly, query } = parseQuery(raw);
+  const needle = query.trim();
 
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
+
+  // Open action items: read once when the palette opens (null until they land).
+  const [actionList, setActionList] = useState<ActionItem[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    host.invoke("actions.list", {}).then(
+      (v) => {
+        if (live) setActionList(flatten(v.groups));
+      },
+      () => {
+        // The Actions group stays empty; the rest of the palette works.
+        if (live) setActionList([]);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [host]);
+  const actionItems = actionList ?? NO_ACTIONS;
 
   // Notes: `note.search` as the user types, briefly debounced. The last hits
   // stay up until the next ones land, so the list does not flash empty.
@@ -152,10 +190,10 @@ export function Palette({
     hits: [],
   });
   useEffect(() => {
-    if (needle === "") return;
+    if (actionsOnly || needle === "") return;
     let live = true;
     const t = setTimeout(() => {
-      host.invoke("note.search", { query: needle, limit: NOTES_CAP }).then(
+      host.invoke("note.search", { query: needle, limit: CAP.notes }).then(
         (r) => {
           if (live) setFound({ query: needle, hits: r.results });
         },
@@ -168,53 +206,77 @@ export function Palette({
       live = false;
       clearTimeout(t);
     };
-  }, [host, needle]);
+  }, [host, needle, actionsOnly]);
   // Something is still on its way: do not say "nothing matches" yet.
-  const searching = needle !== "" && found.query !== needle;
+  const searching = actionsOnly
+    ? actionList === null
+    : needle !== "" && found.query !== needle;
 
   const items = useMemo<Item[]>(() => {
     const out: Item[] = [];
-    for (const { item: c, match } of rank(commands, needle, (c) => c.label)) {
-      out.push({
-        key: `cmd-${c.id}`,
-        group: "commands",
-        label: c.label,
-        match,
-        ...(c.keys && { keys: c.keys }),
-        ...(c.aria && { aria: c.aria }),
-        icon: c.icon,
-        run: c.run,
-      });
-    }
-    if (needle !== "") {
-      const now = Date.now();
-      for (const hit of found.hits) {
-        const label = rowText(hit.title, hit.snippet).title;
+    if (!actionsOnly) {
+      for (const { item: c, match } of rank(commands, needle, (c) => c.label)) {
         out.push({
-          key: `note-${hit.id}`,
-          group: "notes",
-          label,
-          match: matchLabel(label, needle, { loose: false }),
-          aside: dateSlot(hit.updatedAt, now),
-          icon: "note",
+          key: `cmd-${c.id}`,
+          group: "commands",
+          label: c.label,
+          match,
+          ...(c.keys && { keys: c.keys }),
+          ...(c.aria && { aria: c.aria }),
+          icon: c.icon,
+          run: c.run,
+        });
+      }
+      if (needle !== "") {
+        const now = Date.now();
+        for (const hit of found.hits) {
+          const label = rowText(hit.title, hit.snippet).title;
+          out.push({
+            key: `note-${hit.id}`,
+            group: "notes",
+            label,
+            match: matchLabel(label, needle, { loose: false }),
+            aside: dateSlot(hit.updatedAt, now),
+            icon: "note",
+            run: () => {
+              openNote(hit.id);
+            },
+          });
+        }
+      }
+      for (const { item: s, match } of rank(settings, needle, (s) => s.label)) {
+        out.push({
+          key: `set-${s.id}`,
+          group: "settings",
+          label: s.label,
+          match,
+          icon: "settings",
+          run: s.run,
+        });
+      }
+    }
+    if (actionsOnly || needle !== "") {
+      const cap = actionsOnly ? ACTIONS_ONLY_CAP : CAP.actions;
+      for (const { item: a, match } of rank(
+        actionItems,
+        needle,
+        (a) => a.text,
+      ).slice(0, cap)) {
+        out.push({
+          key: `act-${a.noteId}-${a.id}`,
+          group: "actions",
+          label: a.text,
+          match,
+          aside: a.noteTitle,
+          icon: "actions",
           run: () => {
-            openNote(hit.id);
+            openNote(a.noteId);
           },
         });
       }
     }
-    for (const { item: s, match } of rank(settings, needle, (s) => s.label)) {
-      out.push({
-        key: `set-${s.id}`,
-        group: "settings",
-        label: s.label,
-        match,
-        icon: "settings",
-        run: s.run,
-      });
-    }
     return out;
-  }, [needle, commands, settings, found, openNote]);
+  }, [actionsOnly, needle, commands, settings, found, actionItems, openNote]);
 
   const at = items.length === 0 ? 0 : Math.min(active, items.length - 1);
   const activeItem = items[at];
@@ -392,7 +454,9 @@ export function Palette({
           {total === 0
             ? searching
               ? ""
-              : `Nothing matches '${needle}'.`
+              : actionsOnly && needle === ""
+                ? "No open Actions."
+                : `Nothing matches '${needle}'.`
             : `${String(total)} ${total === 1 ? "result" : "results"}`}
         </p>
       </div>

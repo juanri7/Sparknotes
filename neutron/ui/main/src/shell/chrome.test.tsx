@@ -48,18 +48,18 @@ describe("keycap text", () => {
 });
 
 describe("rail", () => {
-  it("has the Inbox and Settings, with one current", () => {
+  it("has the two destinations and Settings, with one current", () => {
     const go = vi.fn();
-    render(<Rail active="inbox" onGo={go} />);
+    render(<Rail active="actions" onGo={go} />);
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(
       Array.from(nav.querySelectorAll("button")).map((b) => b.textContent),
-    ).toEqual(["Inbox", "Settings"]);
+    ).toEqual(["Inbox", "Actions", "Settings"]);
     expect(
       Array.from(nav.querySelectorAll("[aria-current]")).map(
         (b) => b.textContent,
       ),
-    ).toEqual(["Inbox"]);
+    ).toEqual(["Actions"]);
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(go).toHaveBeenCalledWith("settings");
   });
@@ -72,7 +72,7 @@ describe("footer", () => {
         counter="2 / 142"
         hints={[
           { keys: ["↑↓"], label: "Move" },
-          { keys: ["G", "C"], label: "Chord" },
+          { keys: ["G", "A"], label: "Actions" },
         ]}
       />,
     );

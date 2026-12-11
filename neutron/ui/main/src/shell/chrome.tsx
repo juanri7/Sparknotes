@@ -7,9 +7,9 @@
 import { memo, useEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import type { PlatformInfo } from "@neutron/contracts";
-import { Mur } from "@neutron/ui-companion";
+import { Mur, type MurState } from "@neutron/ui-companion";
 
-export type Dest = "inbox" | "settings";
+export type Dest = "inbox" | "actions" | "settings";
 
 /* ---- icons: 24px grid, 1.75 stroke, drawn at 22px on the rail ----------- */
 
@@ -18,6 +18,12 @@ const ICONS = {
     <>
       <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
       <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
+    </>
+  ),
+  actions: (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <path d="m9 12 2 2 4-4" />
     </>
   ),
   settings: (
@@ -90,6 +96,7 @@ export function Keycap({ keys }: { keys: readonly string[] }): ReactNode {
 
 const RAIL: readonly { id: Dest; label: string; icon: IconName }[] = [
   { id: "inbox", label: "Inbox", icon: "inbox" },
+  { id: "actions", label: "Actions", icon: "actions" },
 ];
 
 function RailItem({
@@ -127,22 +134,25 @@ function RailItem({
 const NO_DOTS: Partial<Record<Dest, string>> = {};
 
 /**
- * Mur's slot, the Inbox, and Settings pinned to the bottom. `dots` names the
- * destinations with something waiting (an update, on Settings).
+ * Mur's slot, Inbox and Actions, and Settings pinned to the bottom. Mur's
+ * state is the caller's; `dots` names the destinations with something
+ * waiting (an update, on Settings).
  */
 export const Rail = memo(function Rail({
   active,
   onGo,
+  mur = "idle",
   dots = NO_DOTS,
 }: {
   active: Dest;
   onGo: (d: Dest) => void;
+  mur?: MurState;
   dots?: Partial<Record<Dest, string>>;
 }): React.JSX.Element {
   return (
     <nav className="shell-rail" aria-label="Main">
       <div className="shell-companion">
-        <Mur size={40} state="idle" />
+        <Mur size={40} state={mur} />
       </div>
       {RAIL.map((r) => (
         <RailItem

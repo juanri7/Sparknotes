@@ -4,6 +4,7 @@
 //! foundation (ports, fakes, contract suites, dispatcher, platform object,
 //! logging) so integration tests and the Tauri binary share them.
 
+pub mod actions;
 pub mod attachments;
 pub mod bench;
 // Generated: each response enum carries its whole value inline (Settings

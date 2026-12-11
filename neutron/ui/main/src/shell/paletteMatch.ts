@@ -66,6 +66,17 @@ export function matchLabel(
     : { from: 0, to: 0, tier: 4 };
 }
 
+/** `Action: call` filters to the Actions group; the rest is the filter. */
+export function parseQuery(raw: string): {
+  actionsOnly: boolean;
+  query: string;
+} {
+  const m = /^\s*actions?:\s*/i.exec(raw);
+  return m
+    ? { actionsOnly: true, query: raw.slice(m[0].length) }
+    : { actionsOnly: false, query: raw };
+}
+
 /** Keeps the items that match, best first (stable among equals), each with its highlight. */
 export function rank<T>(
   items: readonly T[],
