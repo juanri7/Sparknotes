@@ -588,7 +588,9 @@ export function makeShellFake(
       }
       case "capture.stats": {
         const handler = handlers.get(command);
-        return handler ? handler(request as never) : { lifetimeCaptures: 0 };
+        return handler
+          ? handler(request as never)
+          : { lifetimeCaptures: 0, notes: 0, actionsDone: 0 };
       }
       case "attachment.list": {
         const noteId = request.noteId as string;

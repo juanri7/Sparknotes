@@ -143,6 +143,23 @@ export const CompanionSchema = z
 export type Companion = z.output<typeof CompanionSchema>;
 
 /**
+ * Companion progression: what Mur is wearing, slot -> catalog item id (color,
+ * mood, finish, head, eyes, face, neck, back, prop, bg, fx, edge, backing…).
+ * Absent means the default. An open map, not a fixed shape, so a slot a newer
+ * build adds survives an older one: settings are read and written whole, and a
+ * fixed shape would refuse the file (or drop the slot). The UI draws nothing
+ * for a slot or id it doesn't know. The host caps it at 32 slots.
+ */
+const LookIdSchema = z.string().min(1).max(64);
+export const MurLookSchema = z
+  .record(z.string().min(1).max(32), LookIdSchema)
+  .meta({ title: "MurLook" });
+export type MurLook = z.output<typeof MurLookSchema>;
+
+/** Companion progression: passes finished and restarted (0–10); never goes down. */
+const PrestigeSchema = z.number().int().min(0).max(10);
+
+/**
  * Wave 2 (Inbox colors): one color per note, from eight fixed keys, stored in
  * the note's `meta.color` (`note.set_color`).
  */
@@ -206,6 +223,9 @@ export const SettingsSchema = z
     companion: CompanionSchema.optional(),
     // Wave 2: Settings -> Colors (additive; absent is every default name).
     colorNames: ColorNamesSchema.optional(),
+    // Companion progression (additive; absent is 0 and the default look).
+    prestige: PrestigeSchema.optional(),
+    murLook: MurLookSchema.optional(),
   })
   .meta({ title: "Settings" });
 export type Settings = z.output<typeof SettingsSchema>;
@@ -430,8 +450,14 @@ const RelationsQueryValue = z
 
 // Wave 3A: the lifetime capture counter (schema v4 `counters`), read-only.
 // Settings -> Companion shows it and the re-pick milestone keys off it.
+// Companion progression adds the lifetime notes (each once it has text) and
+// finished actions the points are computed from (note 1, action 5, in the UI).
 const CaptureStatsValue = z
-  .object({ lifetimeCaptures: z.number().int().nonnegative() })
+  .object({
+    lifetimeCaptures: z.number().int().nonnegative(),
+    notes: z.number().int().nonnegative(),
+    actionsDone: z.number().int().nonnegative(),
+  })
   .meta({ title: "CaptureStatsValue" });
 
 /** One pasted image in `capture.save` (allowlisted MIME, standard base64). */
@@ -486,6 +512,10 @@ export const SettingsPatchSchema = z
     defaultProviderId: z.string().min(1).optional(),
     companion: CompanionSchema.optional(),
     colorNames: ColorNamesSchema.optional(),
+    // Companion progression: the look replaces the saved one whole; prestige
+    // lower than the saved one is refused.
+    prestige: PrestigeSchema.optional(),
+    murLook: MurLookSchema.optional(),
   })
   .meta({ title: "SettingsPatch" });
 

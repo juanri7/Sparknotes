@@ -906,6 +906,19 @@ pub async fn apply(
             if let Err(refused) = validate_settings_patch(&req.patch) {
                 return (err_value(refused), vec![]);
             }
+            // Companion progression: a bug or an older build must never undo a prestige.
+            if let Some(asked) = req.patch.prestige {
+                let current = state.settings.prestige.unwrap_or(0);
+                if asked < current {
+                    return (
+                        err_value(io_failed(
+                            "settings.update",
+                            format!("prestige never goes down ({current} saved, {asked} asked)"),
+                        )),
+                        vec![],
+                    );
+                }
+            }
             if req.patch.companion.is_some() {
                 let lifetime = match state.repo.lifetime_captures().await {
                     NeutronResult::OkResult { value, .. } => value,
@@ -1380,6 +1393,13 @@ fn apply_settings_patch(settings: &mut Settings, patch: SettingsPatch) {
     if let Some(companion) = patch.companion {
         settings.companion = Some(companion);
     }
+    if let Some(prestige) = patch.prestige {
+        settings.prestige = Some(prestige);
+    }
+    // The look is replaced whole: the UI always sends every slot it wants kept.
+    if let Some(look) = patch.mur_look {
+        settings.mur_look = Some(look);
+    }
     // Wave 2: color names merge name by name, like appearance.
     if let Some(patched) = patch.color_names {
         let current = settings.color_names.take().unwrap_or_default();
@@ -1437,6 +1457,18 @@ fn validate_settings_patch(patch: &SettingsPatch) -> Result<(), NeutronError> {
         return Err(io_failed(
             "settings.update",
             "appearance.textStep must be between 1 and 5",
+        ));
+    }
+    if patch.prestige.is_some_and(|p| !(0..=10).contains(&p)) {
+        return Err(io_failed(
+            "settings.update",
+            "prestige must be between 0 and 10",
+        ));
+    }
+    if patch.mur_look.as_ref().is_some_and(|look| look.len() > 32) {
+        return Err(io_failed(
+            "settings.update",
+            "Mur's look has at most 32 slots",
         ));
     }
     if patch.default_provider_id.is_some() {
@@ -1551,11 +1583,21 @@ async fn relations_query_from(store: &dyn RelationStore, req: &RelationsQueryReq
 
 /// `capture.stats` (Wave 3A), shared by the writer and the off-writer path.
 async fn capture_stats_from(repo: &dyn crate::ports::NoteRepo) -> Value {
-    match repo.lifetime_captures().await {
-        NeutronResult::OkResult { value, .. } => ok_value(CaptureStatsValue {
-            lifetime_captures: value,
-        }),
-        NeutronResult::ErrResult { error, .. } => err_value(error),
+    let read = |r: NeutronResult<i64>| match r {
+        NeutronResult::OkResult { value, .. } => Ok(value),
+        NeutronResult::ErrResult { error, .. } => Err(error),
+    };
+    let counts = (|| async {
+        Ok::<_, NeutronError>(CaptureStatsValue {
+            lifetime_captures: read(repo.lifetime_captures().await)?,
+            notes: read(repo.counter("notes").await)?,
+            actions_done: read(repo.counter("actions_done").await)?,
+        })
+    })()
+    .await;
+    match counts {
+        Ok(stats) => ok_value(stats),
+        Err(error) => err_value(error),
     }
 }
 
@@ -3220,6 +3262,111 @@ mod tests {
             s.hotkeys.register("F9".to_string()).await,
             crate::wire::NeutronResult::ErrResult { .. }
         ));
+    }
+
+    /// Companion progression: `capture.stats` reports what the store counted.
+    #[tokio::test]
+    async fn capture_stats_reports_notes_and_actions_done() {
+        let mut s = state();
+        create_note(&mut s, "hello").await;
+        let note_id = ulid::Ulid::new().to_string();
+        let mut meta = serde_json::Map::new();
+        meta.insert(
+            "actions".to_string(),
+            serde_json::json!([{"id": "a1", "text": "Send it", "done": false, "order": 0}]),
+        );
+        ok(s.repo
+            .save(NoteRecord {
+                id: note_id.clone(),
+                rev: 1,
+                title: String::new(),
+                body: "with an action".to_string(),
+                tags: vec![],
+                meta,
+                created_at: NOW.to_string(),
+                updated_at: NOW.to_string(),
+                legacy_id: None,
+                content_hash: String::new(),
+            })
+            .await);
+        let (toggled, _) = apply(
+            &mut s,
+            HostCommand::ActionsToggle(ActionsToggleRequest {
+                note_id: note_id.parse().expect("valid ulid"),
+                action_id: "a1".parse().expect("valid action id"),
+                done: true,
+            }),
+            NOW,
+        )
+        .await;
+        assert_eq!(toggled["ok"], true, "{toggled}");
+        let (stats, _) = apply(&mut s, HostCommand::CaptureStats, NOW).await;
+        assert_eq!(stats["value"]["notes"], 2, "{stats}");
+        assert_eq!(stats["value"]["actionsDone"], 1, "{stats}");
+    }
+
+    /// Companion progression: Mur's look and prestige persist; prestige never goes down.
+    #[tokio::test]
+    async fn look_and_prestige_persist_and_prestige_never_goes_down() {
+        let mut s = state();
+        let update = |rev: i64, patch: Value| {
+            HostCommand::SettingsUpdate(Box::new(SettingsUpdateRequest {
+                rev,
+                patch: serde_json::from_value(patch).expect("a valid patch"),
+            }))
+        };
+        let (saved, _) = {
+            let cmd = update(
+                s.settings.rev,
+                serde_json::json!({ "prestige": 2, "murLook": { "color": "bubblegum" } }),
+            );
+            apply(&mut s, cmd, NOW)
+        }
+        .await;
+        assert_eq!(saved["ok"], true, "{saved}");
+        assert_eq!(saved["value"]["prestige"], 2);
+        assert_eq!(saved["value"]["murLook"]["color"], "bubblegum");
+
+        let (lowered, _) = {
+            let cmd = update(s.settings.rev, serde_json::json!({ "prestige": 1 }));
+            apply(&mut s, cmd, NOW)
+        }
+        .await;
+        assert_eq!(lowered["ok"], false, "{lowered}");
+        assert_eq!(s.settings.prestige, Some(2));
+
+        let (too_high, _) = {
+            let cmd = update(s.settings.rev, serde_json::json!({ "prestige": 11 }));
+            apply(&mut s, cmd, NOW)
+        }
+        .await;
+        assert_eq!(too_high["ok"], false, "{too_high}");
+        assert_eq!(s.settings.prestige, Some(2));
+
+        let crowded: serde_json::Map<String, Value> = (0..33)
+            .map(|i| (format!("slot{i}"), Value::from("x")))
+            .collect();
+        let (too_many, _) = {
+            let cmd = update(s.settings.rev, serde_json::json!({ "murLook": crowded }));
+            apply(&mut s, cmd, NOW)
+        }
+        .await;
+        assert_eq!(too_many["ok"], false, "{too_many}");
+
+        let (same, _) = {
+            let cmd = update(
+                s.settings.rev,
+                serde_json::json!({ "prestige": 2, "murLook": { "head": "appleStem" } }),
+            );
+            apply(&mut s, cmd, NOW)
+        }
+        .await;
+        assert_eq!(same["ok"], true, "{same}");
+        assert_eq!(
+            same["value"]["murLook"],
+            serde_json::json!({ "head": "appleStem" }),
+            "the look is replaced whole"
+        );
     }
 
     /// Wave 3A: `capture.stats`, the companion pick, and the re-pick lock.

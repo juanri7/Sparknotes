@@ -113,6 +113,72 @@ const SQL_RELATED_BLOCKS: &str = "SELECT r.source_note_id, n.title, r.block_inde
 const SQL_BUMP_CAPTURES: &str =
     "UPDATE counters SET value = value + 1 WHERE name = 'captures' RETURNING value";
 
+/// What saving `new` over `old` adds to the companion's lifetime counters, as
+/// `(notes, actions_done)`. A note counts once, on its first save, blank and imported
+/// ones too (the spec: no anti-cheat); autosaves never count again. An action counts
+/// each time it turns done, and switching it off never subtracts. Actions are read the
+/// way the Actions list reads them (`parse_meta_actions`).
+pub(crate) fn counter_bumps(old: Option<&NoteRecord>, new: &NoteRecord) -> (i64, i64) {
+    let notes = i64::from(old.is_none());
+    let was_done: std::collections::HashSet<String> = old
+        .map(|o| {
+            crate::actions::parse_meta_actions(&o.meta)
+                .into_iter()
+                .filter(|a| a.done)
+                .map(|a| a.id)
+                .collect()
+        })
+        .unwrap_or_default();
+    let actions = crate::actions::parse_meta_actions(&new.meta)
+        .iter()
+        .filter(|a| a.done && !was_done.contains(&a.id))
+        .count();
+    (notes, i64::try_from(actions).unwrap_or(i64::MAX))
+}
+
+fn bump_counter(tx: &rusqlite::Transaction, name: &str, by: i64) -> Result<(), StoreError> {
+    if by > 0 {
+        tx.prepare_cached("UPDATE counters SET value = value + ?1 WHERE name = ?2")?
+            .execute(params![by, name])?;
+    }
+    Ok(())
+}
+
+/// Seeds the companion's lifetime counters from what the store already holds:
+/// `notes` is the larger of the capture counter and every stored note (trashed
+/// ones too: deleting never costs); `actions_done` is the actions marked done now
+/// (same rule as `parse_meta_actions`: an object with text). It fills only missing
+/// rows, with no schema version bump, so older builds still open this store. The
+/// nested CASEs keep JSON functions away from text that isn't JSON: SQLite doesn't
+/// promise to short-circuit AND, and an error here would fail the open.
+const SQL_SEED_COUNTERS: &str = r#"
+INSERT OR IGNORE INTO counters (name, value) VALUES ('notes', max(
+    coalesce((SELECT value FROM counters WHERE name = 'captures'), 0),
+    (SELECT count(*) FROM notes)));
+INSERT OR IGNORE INTO counters (name, value)
+    SELECT 'actions_done', count(*) FROM notes,
+        json_each(CASE WHEN json_valid(notes.meta) THEN
+            CASE WHEN json_type(notes.meta, '$.actions') = 'array' THEN json_extract(notes.meta, '$.actions') END
+        END) AS a
+    WHERE CASE WHEN a.type = 'object' THEN
+        json_extract(a.value, '$.done') = 1
+        AND trim(coalesce(json_extract(a.value, '$.text'), '')) <> ''
+    END;
+"#;
+
+fn seed_counters(conn: &Connection) -> Result<(), StoreError> {
+    // Every open after the first: skip the scan (it reads every note's meta).
+    let seeded: i64 = conn.query_row(
+        "SELECT count(*) FROM counters WHERE name IN ('notes', 'actions_done')",
+        [],
+        |r| r.get(0),
+    )?;
+    if seeded < 2 {
+        conn.execute_batch(SQL_SEED_COUNTERS)?;
+    }
+    Ok(())
+}
+
 /// True when `meta.actions` is a non-empty JSON array.
 fn meta_has_actions(meta: &serde_json::Map<String, serde_json::Value>) -> bool {
     meta.get("actions")
@@ -208,6 +274,7 @@ impl SqliteNoteRepo {
         })?;
         Self::configure(&conn)?;
         migrate::migrate(&mut conn, PROD_MIGRATIONS)?;
+        seed_counters(&conn)?;
         let blobs_dir = path
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
@@ -233,6 +300,7 @@ impl SqliteNoteRepo {
         )?;
         conn.set_prepared_statement_cache_capacity(64);
         migrate::migrate(&mut conn, PROD_MIGRATIONS)?;
+        seed_counters(&conn)?;
         Ok(Self {
             conn: Mutex::new(conn),
             blobs_dir: None,
@@ -644,12 +712,14 @@ fn contains_ascii_ignore_case(haystack: &[u8], needle_lower: &[u8]) -> bool {
 /// `created_at` on overwrite) so callers avoid redundant post-write read-backs.
 /// The caller owns commit/rollback.
 fn save_note_in(tx: &rusqlite::Transaction, note: &NoteRecord) -> Result<NoteRecord, StoreError> {
-    let preserved_created_at = if let Some(old) = get_by_id(tx, &note.id)? {
-        record_preimage(tx, &old)?;
-        Some(old.created_at)
+    let old = get_by_id(tx, &note.id)?;
+    let preserved_created_at = if let Some(ref old) = old {
+        record_preimage(tx, old)?;
+        Some(old.created_at.clone())
     } else {
         None
     };
+    let (notes_bump, actions_bump) = counter_bumps(old.as_ref(), note);
     if let Some(ref legacy_id) = note.legacy_id {
         let mut stmt = tx.prepare_cached(SQL_CLEAR_DELETED_LEGACY_ID)?;
         stmt.execute(params![legacy_id, note.id])?;
@@ -685,6 +755,8 @@ fn save_note_in(tx: &rusqlite::Transaction, note: &NoteRecord) -> Result<NoteRec
         }
     }
     refresh_relations_in(tx, &note.id, &note.body, &note.updated_at)?;
+    bump_counter(tx, "notes", notes_bump)?;
+    bump_counter(tx, "actions_done", actions_bump)?;
     Ok(NoteRecord {
         id: note.id.clone(),
         rev: note.rev,
@@ -1087,12 +1159,16 @@ impl NoteRepo for SqliteNoteRepo {
     }
 
     async fn lifetime_captures(&self) -> NeutronResult<i64> {
+        self.counter("captures").await
+    }
+
+    async fn counter(&self, name: &str) -> NeutronResult<i64> {
         let r: Result<i64, StoreError> = (|| {
             let conn = self.lock()?;
             let n: Option<i64> = conn
                 .query_row(
-                    "SELECT value FROM counters WHERE name = 'captures'",
-                    [],
+                    "SELECT value FROM counters WHERE name = ?1",
+                    params![name],
                     |r| r.get(0),
                 )
                 .optional()?;
@@ -2271,5 +2347,170 @@ mod tests {
             .expect("active attachment readable");
         assert_eq!(blob.bytes, sample_png);
         assert_eq!(unwrap_ok(tmp.repo.list_attachments(n_keep).await).len(), 1);
+    }
+
+    // -- Companion progression: lifetime notes and finished actions ----------
+
+    fn note_with(id: &str, title: &str, body: &str) -> NoteRecord {
+        record(id, title, body, &[])
+    }
+
+    fn note_with_actions(id: &str, actions: &[(&str, bool)]) -> NoteRecord {
+        let mut n = record(id, "", "x", &[]);
+        let items: Vec<serde_json::Value> = actions
+            .iter()
+            .enumerate()
+            .map(|(i, (aid, done))| {
+                serde_json::json!({ "id": aid, "text": "do it", "done": done, "order": i })
+            })
+            .collect();
+        n.meta
+            .insert("actions".into(), serde_json::Value::Array(items));
+        n
+    }
+
+    #[test]
+    fn counter_bumps_counts_a_note_on_its_first_save_only() {
+        let empty = note_with("n1", "", "");
+        let typed = note_with("n1", "", "hi");
+        assert_eq!(counter_bumps(None, &empty), (1, 0), "blank notes count too");
+        assert_eq!(counter_bumps(Some(&empty), &typed), (0, 0));
+        assert_eq!(counter_bumps(Some(&typed), &empty), (0, 0));
+        assert_eq!(
+            counter_bumps(Some(&empty), &typed),
+            (0, 0),
+            "emptied and typed again: still once"
+        );
+    }
+
+    #[test]
+    fn counter_bumps_counts_imports_and_their_actions() {
+        let mut imported = note_with_actions("n1", &[("a1", false)]);
+        imported.legacy_id = Some("legacy-1".into());
+        assert_eq!(counter_bumps(None, &imported), (1, 0));
+        let mut ticked = note_with_actions("n1", &[("a1", true)]);
+        ticked.legacy_id = Some("legacy-1".into());
+        assert_eq!(counter_bumps(Some(&imported), &ticked), (0, 1));
+    }
+
+    #[test]
+    fn counter_bumps_counts_each_action_that_turns_done() {
+        let open = note_with_actions("n1", &[("a1", false), ("a2", false)]);
+        let one_done = note_with_actions("n1", &[("a1", true), ("a2", false)]);
+        let both_done = note_with_actions("n1", &[("a1", true), ("a2", true)]);
+        assert_eq!(counter_bumps(Some(&open), &one_done).1, 1);
+        assert_eq!(counter_bumps(Some(&one_done), &one_done).1, 0);
+        assert_eq!(counter_bumps(Some(&open), &both_done).1, 2);
+        assert_eq!(
+            counter_bumps(Some(&one_done), &open).1,
+            0,
+            "switching off never subtracts"
+        );
+        assert_eq!(
+            counter_bumps(Some(&open), &one_done).1,
+            1,
+            "switching on again counts again"
+        );
+    }
+
+    #[test]
+    fn counter_bumps_skips_malformed_actions() {
+        let mut bad = note_with("n1", "", "text");
+        bad.meta
+            .insert("actions".into(), serde_json::json!("not a list"));
+        assert_eq!(counter_bumps(None, &bad), (1, 0));
+        let mut odd = note_with("n2", "", "text");
+        odd.meta.insert(
+            "actions".into(),
+            serde_json::json!(["loose string", { "done": true }]),
+        );
+        assert_eq!(
+            counter_bumps(None, &odd),
+            (1, 0),
+            "items without text are skipped"
+        );
+    }
+
+    #[tokio::test]
+    async fn saving_bumps_the_counters_once() {
+        let repo = SqliteNoteRepo::open_in_memory().unwrap();
+        const N: &str = "01K6PT00000000000000000001";
+        unwrap_ok(repo.save(note_with(N, "", "")).await);
+        assert_eq!(
+            unwrap_ok(repo.counter("notes").await),
+            1,
+            "a blank note counts"
+        );
+        unwrap_ok(repo.save(note_with(N, "", "first words")).await);
+        unwrap_ok(repo.save(note_with(N, "", "more words")).await);
+        unwrap_ok(repo.save(note_with_actions(N, &[("a1", true)])).await);
+        assert_eq!(unwrap_ok(repo.counter("notes").await), 1);
+        assert_eq!(unwrap_ok(repo.counter("actions_done").await), 1);
+        assert_eq!(unwrap_ok(repo.counter("no_such_counter").await), 0);
+    }
+
+    #[tokio::test]
+    async fn a_capture_counts_as_a_note() {
+        let repo = SqliteNoteRepo::open_in_memory().unwrap();
+        unwrap_ok(
+            repo.save_capture(note_with("01K6PT00000000000000000002", "", "quick"))
+                .await,
+        );
+        assert_eq!(unwrap_ok(repo.counter("notes").await), 1);
+        assert_eq!(unwrap_ok(repo.lifetime_captures().await), 1);
+    }
+
+    fn seeded_counters(captures: i64) -> (i64, i64) {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate::migrate(&mut conn, PROD_MIGRATIONS).unwrap();
+        conn.execute(
+            "UPDATE counters SET value = ?1 WHERE name = 'captures'",
+            params![captures],
+        )
+        .unwrap();
+        conn.execute_batch(
+            r#"INSERT INTO notes (id, rev, title, body, meta, created_at, updated_at, content_hash, legacy_id) VALUES
+                 ('a', 1, '', 'text', '{}', 't', 't', 'h', NULL),
+                 ('b', 1, 'Title', '', '{"actions":[{"id":"x","text":"call","done":true},{"id":"y","text":"write","done":false},{"id":"w","done":true}]}', 't', 't', 'h', NULL),
+                 ('c', 1, '', '   ', '{}', 't', 't', 'h', NULL),
+                 ('d', 1, '', 'imported', '{}', 't', 't', 'h', 'legacy-1'),
+                 ('e', 1, '', 'odd', '{"actions":"x"}', 't', 't', 'h', NULL),
+                 ('f', 1, '', 'odd too', '{"actions":["loose", 5, {"id":"z","text":"send","done":true}]}', 't', 't', 'h', NULL);"#,
+        )
+        .unwrap();
+        seed_counters(&conn).unwrap();
+        seed_counters(&conn).unwrap(); // opening twice never re-seeds
+        let read = |name: &str| -> i64 {
+            conn.query_row(
+                "SELECT value FROM counters WHERE name = ?1",
+                params![name],
+                |r| r.get(0),
+            )
+            .unwrap()
+        };
+        (read("notes"), read("actions_done"))
+    }
+
+    #[test]
+    fn opening_seeds_the_counters_from_what_is_there() {
+        // Every stored note counts, blank (c) and imported (d) too: 6.
+        assert_eq!(seeded_counters(9), (9, 2), "captures is larger: it wins");
+        assert_eq!(
+            seeded_counters(1),
+            (6, 2),
+            "more notes than captures: notes win"
+        );
+    }
+
+    #[test]
+    fn seeding_never_scans_the_notes_again_once_both_counters_exist() {
+        // No notes table at all: a seed that still counted notes would fail.
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
+             INSERT INTO counters VALUES ('captures', 3), ('notes', 5), ('actions_done', 1);",
+        )
+        .unwrap();
+        seed_counters(&conn).expect("seeded stores skip the count");
     }
 }

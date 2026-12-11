@@ -423,6 +423,43 @@ describe("settings appearance fields", () => {
     expect(SettingsSchema.safeParse(base).success).toBe(true);
   });
 
+  it("keeps Mur's look and prestige", () => {
+    const s = {
+      ...base,
+      prestige: 3,
+      murLook: { color: "bubblegum", head: "appleStem" },
+    };
+    expect(SettingsSchema.parse(s)).toMatchObject({
+      prestige: 3,
+      murLook: { color: "bubblegum", head: "appleStem" },
+    });
+    expect(
+      SettingsPatchSchema.parse({
+        prestige: 1,
+        murLook: { mood: "surprised" },
+      }),
+    ).toEqual({
+      prestige: 1,
+      murLook: { mood: "surprised" },
+    });
+    expect(SettingsSchema.safeParse({ ...base, prestige: 11 }).success).toBe(
+      false,
+    );
+    expect(SettingsSchema.safeParse({ ...base, prestige: -1 }).success).toBe(
+      false,
+    );
+    expect(SettingsSchema.safeParse({ ...base, prestige: 1.5 }).success).toBe(
+      false,
+    );
+    expect(
+      SettingsSchema.safeParse({ ...base, murLook: { head: "" } }).success,
+    ).toBe(false);
+    // A slot a newer build adds survives this one (the look is written whole).
+    expect(
+      SettingsSchema.parse({ ...base, murLook: { edge: "gold" } }).murLook,
+    ).toEqual({ edge: "gold" });
+  });
+
   it("accepts every new key, each appearance field optional", () => {
     const full = {
       ...base,

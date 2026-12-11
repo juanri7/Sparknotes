@@ -115,6 +115,9 @@ interface Props {
 const NO_ACTIONS: readonly LineAction[] = [];
 const NO_LINES: readonly string[] = [];
 
+/** How long "+ Action" waits for the pointer after it leaves the body. */
+const OFFER_GRACE_MS = 400;
+
 /** Where "+ Action" sits: at the end of a body line's first row. */
 interface Offer {
   el: HTMLElement;
@@ -187,6 +190,14 @@ export function RichEditor({
 
   const [offer, setOffer] = useState<Offer | null>(null);
   const offerRef = useRef<HTMLButtonElement | null>(null);
+  /** Pending hide after the pointer left the body; reaching the button cancels it. */
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  const keepOffer = useCallback(() => {
+    clearTimeout(hideTimer.current);
+  }, []);
+  useEffect(() => keepOffer, [keepOffer]);
   /** "+ Action" for the caret's line: there for the keyboard, shown on focus. */
   const caretOffer = (view: EditorView) =>
     offerAt(view, view.state.selection.head, latest.current, false);
@@ -376,24 +387,34 @@ export function RichEditor({
       const { view } = editor;
       if (!(e.target instanceof Node) || !view.dom.contains(e.target)) return;
       const pos = view.posAtDOM(e.target, 0);
+      keepOffer();
       setOffer(offerAt(view, pos, latest.current, true) ?? caretOffer(view));
     },
-    [editor],
+    [editor, keepOffer],
   );
-  /** The pointer left the body and the button (or the body scrolled). */
+  /** The body scrolled: the button would float off its line. */
+  const hideOffer = useCallback(() => {
+    keepOffer();
+    setOffer(caretOffer(editor.view));
+  }, [editor, keepOffer]);
+  /**
+   * The pointer left the body and the button. The button sits in the margin
+   * past the body's edge, so the way there always leaves the body: hide only
+   * if the pointer hasn't reached it (or come back to a line) a moment later.
+   */
   const onMouseLeave = useCallback(
-    (e: React.SyntheticEvent) => {
-      const to = "relatedTarget" in e ? e.relatedTarget : null;
-      const { view } = editor;
+    (e: React.MouseEvent) => {
+      const to = e.relatedTarget;
       if (
         to instanceof Node &&
-        (view.dom.contains(to) || offerRef.current?.contains(to))
+        (editor.view.dom.contains(to) || offerRef.current?.contains(to))
       ) {
         return;
       }
-      setOffer(caretOffer(view));
+      keepOffer();
+      hideTimer.current = setTimeout(hideOffer, OFFER_GRACE_MS);
     },
-    [editor],
+    [editor, keepOffer, hideOffer],
   );
 
   useEffect(() => {
@@ -423,7 +444,7 @@ export function RichEditor({
         {...(onLineAction && {
           onMouseOver,
           onMouseLeave,
-          onScroll: onMouseLeave,
+          onScroll: hideOffer,
         })}
       />
       {offer && onLineAction && (
@@ -432,6 +453,7 @@ export function RichEditor({
           type="button"
           className={`shell-line-add${offer.hover ? " is-shown" : ""}`}
           style={{ top: offer.top, left: offer.left }}
+          onMouseEnter={keepOffer}
           onMouseLeave={onMouseLeave}
           onClick={(e) => {
             pick(offer.el, e.currentTarget.getBoundingClientRect());

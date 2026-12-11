@@ -141,6 +141,9 @@ pub fn default_settings() -> Settings {
         companion: None,
         // Wave 2: every color keeps its own name until the user renames it.
         color_names: None,
+        // Companion progression: no prestige yet, Mur's default look.
+        prestige: None,
+        mur_look: None,
     }
 }
 
@@ -489,7 +492,9 @@ pub fn beta_settings_fixture() -> Value {
         "appearance": { "textStep": 4, "density": "compact", "theme": "dark", "skin": "instrument" },
         "motion": "reduced",
         "companion": "tally",
-        "colorNames": { "orange": "Urgent", "teal": "Ideas" }
+        "colorNames": { "orange": "Urgent", "teal": "Ideas" },
+        "prestige": 3,
+        "murLook": { "color": "bubblegum", "head": "appleStem", "edge": "gold", "backing": "kraft" }
     })
 }
 

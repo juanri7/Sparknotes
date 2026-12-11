@@ -37,6 +37,8 @@ pub struct InMemoryNoteRepo {
     preimages: Mutex<HashMap<(String, i64), NoteRecord>>,
     /// Lifetime capture counter (H16), bumped only by `save_capture`.
     captures: Mutex<i64>,
+    /// Lifetime counters by name, bumped like the store's (`counter_bumps`).
+    counters: Mutex<HashMap<String, i64>>,
     /// Binary attachments keyed by attachment id (Wave 2B, migration v9).
     attachments: Mutex<HashMap<String, (AttachmentRecord, Vec<u8>)>>,
 }
@@ -99,6 +101,12 @@ impl NoteRepo for InMemoryNoteRepo {
                 }
             }
         }
+        let (note_bump, action_bump) = crate::store::counter_bumps(notes.get(&note.id), &note);
+        {
+            let mut counters = self.counters.lock().expect("note repo lock");
+            *counters.entry("notes".into()).or_default() += note_bump;
+            *counters.entry("actions_done".into()).or_default() += action_bump;
+        }
         notes.insert(note.id.clone(), note.clone());
         ok_result(note)
     }
@@ -121,6 +129,11 @@ impl NoteRepo for InMemoryNoteRepo {
 
     async fn lifetime_captures(&self) -> NeutronResult<i64> {
         ok_result(*self.captures.lock().expect("note repo lock"))
+    }
+
+    async fn counter(&self, name: &str) -> NeutronResult<i64> {
+        let counters = self.counters.lock().expect("note repo lock");
+        ok_result(counters.get(name).copied().unwrap_or(0))
     }
 
     async fn delete(&self, id: &str) -> NeutronResult<bool> {

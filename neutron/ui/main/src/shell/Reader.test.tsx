@@ -861,6 +861,36 @@ describe("line to action (wave 2 E)", () => {
     expect(document.activeElement).toBe(field());
   });
 
+  // The button sits in the margin past the note's right edge, so the pointer
+  // always leaves the note on its way there.
+  const leaveNote = () => {
+    fireEvent.mouseLeave(body().parentElement as HTMLElement, {
+      relatedTarget: document.body,
+    });
+  };
+
+  it("the pointer can cross the margin from a line to + Action and click it", async () => {
+    const n = note(43, "Reach", BODY);
+    await mount(makeShellFake([n]), n.id);
+    fireEvent.mouseOver(line("Call Bob"));
+    leaveNote();
+    expect(shown()).toBe(true);
+    fireEvent.mouseEnter(addButton() as HTMLElement);
+    await tick(2000);
+    expect(shown()).toBe(true);
+    fireEvent.click(addButton() as HTMLElement);
+    expect(field().value).toBe("Call Bob");
+  });
+
+  it("leaving the note without reaching + Action hides it a moment later", async () => {
+    const n = note(44, "Away", BODY);
+    await mount(makeShellFake([n]), n.id);
+    fireEvent.mouseOver(line("Call Bob"));
+    leaveNote();
+    await tick(1000);
+    expect(shown()).toBe(false);
+  });
+
   it("the button follows the caret too, right after the editor, for the keyboard", async () => {
     const n = note(41, "Keys", BODY);
     await mount(makeShellFake([n]), n.id);

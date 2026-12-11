@@ -375,6 +375,14 @@
         },
         "colorNames": {
           "$ref": "#/definitions/ColorNames"
+        },
+        "prestige": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "murLook": {
+          "$ref": "#/definitions/MurLook"
         }
       },
       "required": ["version", "rev", "hotkeys", "providers"],
@@ -414,6 +422,14 @@
         },
         "colorNames": {
           "$ref": "#/definitions/ColorNames"
+        },
+        "prestige": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "murLook": {
+          "$ref": "#/definitions/MurLook"
         }
       },
       "additionalProperties": false,
@@ -2075,9 +2091,19 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 9007199254740991
+                },
+                "notes": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "actionsDone": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
                 }
               },
-              "required": ["lifetimeCaptures"],
+              "required": ["lifetimeCaptures", "notes", "actionsDone"],
               "additionalProperties": false,
               "title": "CaptureStatsValue"
             }
@@ -3717,6 +3743,20 @@
       "type": "string",
       "enum": ["mur", "tally"],
       "title": "Companion"
+    },
+    "MurLook": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 32
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "title": "MurLook"
     },
     "ModGlyphs": {
       "type": "object",

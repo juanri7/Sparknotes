@@ -1,6 +1,6 @@
 [package]
 name = "neutron"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 description = "Spark desktop — capture-first notes (Tauri 2 host)"
 authors = ["Spark"]
@@ -51,6 +51,9 @@ base64 = "0.22"
 # dependency on any target. Redirects are disabled in code (Policy::none).
 reqwest = { version = "0.12", default-features = false, features = [
     "rustls-tls",
+    # Also trust the OS certificate store (still rustls, no OpenSSL): see
+    # `AllowlistedHttpClient::with_allowlist`.
+    "rustls-tls-native-roots",
     "json",
 ] }
 # Origin normalization for the allowlist (case, trailing dots, default

@@ -145,14 +145,24 @@ impl AllowlistedHttpClient {
     /// (`HTTP_PROXY`/`HTTPS_PROXY`) and 3xx hops can never steer allowlisted
     /// traffic to another host. Idle read timeout bounds stalled transfers
     /// without killing large downloads by wall-clock duration.
+    ///
+    /// Certificates are trusted from the bundled Mozilla list and the OS
+    /// store: a network that inspects TLS (common at work) signs with a root
+    /// only the OS knows, and the bundled list alone failed every update
+    /// there. An OS store that can't be read falls back to the bundled list.
     fn with_allowlist(allowlist: OriginAllowlist) -> Self {
-        let client = Client::builder()
-            .no_proxy()
-            .redirect(Policy::none())
-            .connect_timeout(CONNECT_TIMEOUT)
-            .read_timeout(IDLE_READ_TIMEOUT)
-            .user_agent(concat!("Spark/", env!("CARGO_PKG_VERSION")))
-            .build()
+        let build = |os_roots: bool| {
+            Client::builder()
+                .no_proxy()
+                .redirect(Policy::none())
+                .connect_timeout(CONNECT_TIMEOUT)
+                .read_timeout(IDLE_READ_TIMEOUT)
+                .user_agent(concat!("Spark/", env!("CARGO_PKG_VERSION")))
+                .tls_built_in_native_certs(os_roots)
+                .build()
+        };
+        let client = build(true)
+            .or_else(|_| build(false))
             .expect("reqwest client builds");
         AllowlistedHttpClient { client, allowlist }
     }
@@ -184,6 +194,20 @@ impl AllowlistedHttpClient {
         }
         Ok(req)
     }
+}
+
+/// `e` and every cause under it. reqwest's own message is only "error
+/// sending request for url"; why (refused, untrusted certificate, timed out)
+/// is further down, and it's what a failed update needs to show.
+fn with_causes(e: &dyn std::error::Error) -> String {
+    let mut out = e.to_string();
+    let mut cause = e.source();
+    while let Some(c) = cause {
+        out.push_str(": ");
+        out.push_str(&c.to_string());
+        cause = c.source();
+    }
+    out
 }
 
 fn egress_denied(url: &str, why: impl Into<String>) -> NeutronError {
@@ -237,7 +261,7 @@ impl HttpClient for AllowlistedHttpClient {
                 );
                 return err_result(crate::ports::io_failed(
                     "http.request",
-                    format!("request failed: {e}"),
+                    format!("request failed: {}", with_causes(&e)),
                 ));
             }
         };
@@ -321,7 +345,7 @@ impl HttpClient for AllowlistedHttpClient {
                 );
                 return err_result(crate::ports::io_failed(
                     "http.download",
-                    format!("download failed: {e}"),
+                    format!("download failed: {}", with_causes(&e)),
                 ));
             }
         };
@@ -361,7 +385,7 @@ impl HttpClient for AllowlistedHttpClient {
                 Err(e) => {
                     return err_result(crate::ports::io_failed(
                         "http.download",
-                        format!("download body failed: {e}"),
+                        format!("download body failed: {}", with_causes(&e)),
                     ))
                 }
             }
@@ -407,7 +431,7 @@ impl HttpClient for AllowlistedHttpClient {
                 );
                 return err_result(crate::ports::io_failed(
                     "http.download_to_file",
-                    format!("download failed: {e}"),
+                    format!("download failed: {}", with_causes(&e)),
                 ));
             }
         };
@@ -489,7 +513,7 @@ impl HttpClient for AllowlistedHttpClient {
                     let _ = tokio::fs::remove_file(dest).await;
                     return err_result(crate::ports::io_failed(
                         "http.download_to_file",
-                        format!("download body failed: {e}"),
+                        format!("download body failed: {}", with_causes(&e)),
                     ));
                 }
             }
@@ -540,6 +564,40 @@ mod tests {
             OriginAllowlist::default()
                 .with_extra(origins.iter().map(|o| Origin::parse(o).unwrap())),
         )
+    }
+
+    /// A transport failure keeps the reason underneath reqwest's "error sending
+    /// request" (a refused connection, an untrusted certificate, a timeout), or
+    /// a failed update on someone's machine can't be told apart.
+    #[tokio::test]
+    async fn a_failed_request_says_why() {
+        // Bound, then dropped: nothing listens on this port.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let client = client_for(&[&format!("http://127.0.0.1:{port}")]);
+        let url = format!("http://127.0.0.1:{port}/stable.json");
+        let why = |error: NeutronError| match error {
+            NeutronError::IoFailedError(e) => e.message.unwrap_or_default(),
+            other => panic!("expected io_failed, got {other:?}"),
+        };
+        let NeutronResult::ErrResult { error, .. } =
+            client.request("GET".to_string(), url.clone(), None).await
+        else {
+            panic!("nothing listens there");
+        };
+        let checked = why(error);
+        assert!(checked.contains("os error"), "{checked}");
+        let dest = std::env::temp_dir().join(format!("spark-why-{port}"));
+        let NeutronResult::ErrResult { error, .. } =
+            client.download_to_file(url, &dest, 1024, None).await
+        else {
+            panic!("nothing listens there");
+        };
+        let downloaded = why(error);
+        assert!(downloaded.contains("os error"), "{downloaded}");
     }
 
     #[test]

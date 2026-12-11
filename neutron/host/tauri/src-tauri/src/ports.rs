@@ -306,6 +306,12 @@ pub trait NoteRepo: Send + Sync {
     async fn lifetime_captures(&self) -> NeutronResult<i64> {
         ok_result(0)
     }
+    /// A lifetime counter by name: `notes` (each note once it has text) and
+    /// `actions_done` (each time an action turns done). Only ever goes up;
+    /// a missing counter reads as 0, as does the default (fakes, spies).
+    async fn counter(&self, _name: &str) -> NeutronResult<i64> {
+        ok_result(0)
+    }
     /// List only live notes that currently contain non-empty `meta.actions`
     /// (AUDIT-17). Default scans `list`; `SqliteNoteRepo` overrides with an
     /// indexed partial query so `actions.list` avoids scanning the whole vault.

@@ -1637,8 +1637,11 @@ pub enum CaptureStatsResponse {
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct CaptureStatsValue {
+    #[serde(rename = "actionsDone")]
+    pub actions_done: i64,
     #[serde(rename = "lifetimeCaptures")]
     pub lifetime_captures: i64,
+    pub notes: i64,
 }
 #[doc = "`CaptureSummonResponse`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
@@ -2690,6 +2693,132 @@ impl ::std::convert::TryFrom<::std::string::String> for MotionPreference {
         value: ::std::string::String,
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
+    }
+}
+#[doc = "`MurLook`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct MurLook(pub ::std::collections::HashMap<MurLookKey, MurLookValue>);
+impl ::std::ops::Deref for MurLook {
+    type Target = ::std::collections::HashMap<MurLookKey, MurLookValue>;
+    fn deref(&self) -> &::std::collections::HashMap<MurLookKey, MurLookValue> {
+        &self.0
+    }
+}
+impl ::std::convert::From<MurLook> for ::std::collections::HashMap<MurLookKey, MurLookValue> {
+    fn from(value: MurLook) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::From<::std::collections::HashMap<MurLookKey, MurLookValue>> for MurLook {
+    fn from(value: ::std::collections::HashMap<MurLookKey, MurLookValue>) -> Self {
+        Self(value)
+    }
+}
+#[doc = "`MurLookKey`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct MurLookKey(::std::string::String);
+impl ::std::ops::Deref for MurLookKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<MurLookKey> for ::std::string::String {
+    fn from(value: MurLookKey) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for MurLookKey {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 32usize {
+            return Err("longer than 32 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for MurLookKey {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for MurLookKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for MurLookKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`MurLookValue`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct MurLookValue(::std::string::String);
+impl ::std::ops::Deref for MurLookValue {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<MurLookValue> for ::std::string::String {
+    fn from(value: MurLookValue) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for MurLookValue {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for MurLookValue {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for MurLookValue {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for MurLookValue {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
     }
 }
 #[doc = "`NeutronContracts`"]
@@ -4426,10 +4555,17 @@ pub struct Settings {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub motion: ::std::option::Option<MotionPreference>,
     #[serde(
+        rename = "murLook",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub mur_look: ::std::option::Option<MurLook>,
+    #[serde(
         rename = "onboardingCompletedAt",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub onboarding_completed_at: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub prestige: ::std::option::Option<i64>,
     pub providers: ::std::vec::Vec<ProviderInfo>,
     pub rev: i64,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -4527,10 +4663,17 @@ pub struct SettingsPatch {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub motion: ::std::option::Option<MotionPreference>,
     #[serde(
+        rename = "murLook",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub mur_look: ::std::option::Option<MurLook>,
+    #[serde(
         rename = "onboardingCompletedAt",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub onboarding_completed_at: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub prestige: ::std::option::Option<i64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub timezone: ::std::option::Option<::std::string::String>,
 }
