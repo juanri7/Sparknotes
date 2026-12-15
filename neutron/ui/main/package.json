@@ -15,7 +15,8 @@
     "@tiptap/pm": "3.35.1",
     "@tiptap/react": "3.35.1",
     "@tiptap/starter-kit": "3.35.1",
-    "@tiptap/suggestion": "3.35.1"
+    "@tiptap/suggestion": "3.35.1",
+    "gifenc": "1.0.3"
   },
   "description": "Neutron main window UI (S2–S18 views; router allowed here only)",
   "exports": {

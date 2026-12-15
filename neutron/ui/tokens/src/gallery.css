@@ -22,7 +22,9 @@
 @import "./fonts.css";
 
 /* ---- Light theme, comfortable density, text step M ---------------------- */
-:root {
+/* [data-theme="light"] re-declares these on a subtree inside a dark app (Copy GIF's hidden Murs). */
+:root,
+[data-theme="light"] {
   color-scheme: light;
 
   /* Surface: 0 bezel, 1 wall, 2 plinth, 3 paper; raised sheets */

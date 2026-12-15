@@ -1,0 +1,1179 @@
+/* The Companion page (Gallery tokens: ink, 2px rules, square corners). */
+
+/* Header badges: Level is the ink badge; Edition is the outlined one, with the medal once an Edition is done. */
+.shell-count.cp-edition {
+  gap: 6px;
+  padding: 0 8px;
+  background: var(--surface-1);
+  color: var(--ink);
+  outline: var(--rule-w) solid var(--ink);
+  outline-offset: calc(var(--rule-w) * -1);
+}
+.shell-count.cp-edition:has(.cp-medal) {
+  padding-left: 3px;
+}
+.cp-medal {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  overflow: hidden;
+}
+
+.cp:focus {
+  outline: none;
+}
+.cp {
+  --cp-snap: var(--motion-spring-snap) cubic-bezier(0.2, 0.9, 0.3, 1);
+  --cp-settle: var(--motion-spring-settle) cubic-bezier(0.2, 0.8, 0.25, 1);
+  --cp-travel: var(--motion-spring-travel) cubic-bezier(0.3, 1.25, 0.4, 1);
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cp-bar {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-6);
+  padding: var(--space-1) var(--space-6) 0;
+  border-bottom: var(--rule-w) solid var(--rule);
+}
+.cp-bar .pane-tab-count {
+  margin-left: 2px;
+}
+.cp-rule {
+  padding-bottom: 11px;
+  color: var(--ink-muted);
+  font: var(--type-label-mono);
+  white-space: nowrap;
+}
+.cp > .shell-banner {
+  flex: none;
+  margin: var(--space-3) var(--space-6) 0;
+}
+.cp-panel {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  animation: cp-in var(--cp-settle);
+}
+@keyframes cp-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+/* Reduced motion: no travel, only the 80 ms fade. */
+@keyframes cp-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .cp-panel {
+    animation: cp-fade var(--motion-reduced) linear;
+  }
+}
+:root[data-motion="reduced"] .cp-panel {
+  animation: cp-fade var(--motion-reduced) linear;
+}
+
+/* ---- Mur tab: Mur on a stage with where Mur is headed, and the wardrobe. ---- */
+.cp-mur {
+  grid-template-columns: 432px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.cp-stage {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: var(--rule-w) solid var(--rule);
+}
+/* A fixed height, so Mur never moves when a chip comes or goes. */
+.cp-chips {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-6) 0;
+  height: 42px;
+  position: relative;
+  z-index: 1;
+}
+.cp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1.5px solid var(--ink);
+  font: 500 12px var(--font-mono);
+}
+.cp-chip.try {
+  background: var(--ink);
+  color: var(--surface-1);
+}
+.cp-chip i {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-full);
+  display: inline-block;
+}
+/* Share sits across from the chips: what it copies is right below it. */
+.cp-share-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  padding: 3px 4px 3px 10px;
+  background: var(--surface-1);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  font: 600 13px var(--font-ui);
+  cursor: pointer;
+}
+.cp-share-btn:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--surface-1);
+}
+.cp-share-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.cp-share-btn .shell-keycap {
+  height: 20px;
+}
+.cp-art {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+}
+/* Trying something on: Mur leans in while the pointer rests on a tile, each new
+   piece settles on, and Mur eases back down when the pointer leaves. */
+.cp-lift {
+  transition: transform var(--cp-settle);
+  transform-origin: 50% 88%;
+}
+.cp-art.trying .cp-lift {
+  transform: translateY(-6px) scale(1.03);
+}
+.cp-art-in {
+  display: block;
+}
+.cp-art.trying .cp-art-in {
+  animation: cp-try-in var(--cp-settle);
+}
+@keyframes cp-try-in {
+  from {
+    opacity: 0.6;
+    transform: scale(0.97);
+  }
+}
+/* Reduced motion: no lift, only the 80 ms fade on a swap. */
+.cp-art[data-motion="reduced"] .cp-lift {
+  transition: none;
+  transform: none;
+}
+.cp-art[data-motion="reduced"].trying .cp-art-in {
+  animation: cp-fade var(--motion-reduced) linear;
+}
+.cp-who {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: 0 var(--space-6) 10px;
+}
+.cp-who h2 {
+  margin: 0;
+  font: 800 40px var(--font-ui);
+  letter-spacing: -0.04em;
+}
+.cp-who span {
+  color: var(--ink-muted);
+  font: 500 12px var(--font-mono);
+}
+.cp-prog {
+  padding: 0 var(--space-6) 18px;
+}
+.cp-meter {
+  position: relative;
+  height: 12px;
+  margin-bottom: 6px;
+  border: 2px solid var(--ink);
+  overflow: hidden;
+}
+.cp-meter i {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform-origin: left;
+  transition: transform var(--cp-travel);
+}
+.cp-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+  font: 500 12px var(--font-mono);
+}
+.cp-next {
+  padding: 0;
+  background: none;
+  border: 0;
+  /* Ink, not the accent: the accent is a mark, never text (it fails 4.5:1 on white and on dark). */
+  color: var(--ink);
+  font: inherit;
+  text-align: right;
+  cursor: pointer;
+}
+.cp-next:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+.cp-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: var(--rule-w) solid var(--rule);
+}
+.cp-stats div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-3) var(--space-6) 14px;
+}
+.cp-stats div + div {
+  border-left: 1px solid var(--line);
+}
+.cp-stats b {
+  font: 800 28px var(--font-ui);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.cp-stats span {
+  color: var(--ink-muted);
+  font: 500 11px var(--font-mono);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.cp-switch {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-6);
+  border-top: 1px solid var(--line);
+}
+.cp-switch button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 34px;
+  padding: 0 var(--space-3);
+  background: var(--surface-1);
+  border: 2px solid var(--ink);
+  color: var(--ink);
+  font: 700 14px var(--font-ui);
+  cursor: pointer;
+}
+.cp-switch button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--surface-1);
+}
+.cp-switch button:disabled {
+  border-color: var(--line);
+  color: var(--ink-struck);
+  font-weight: 600;
+  cursor: default;
+}
+.cp-switch svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2.2;
+}
+
+/* The wardrobe: ten slots, the slot's tiles (they scroll on their own), a line of help. */
+.cp-wardrobe {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cp-slots {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  border-bottom: var(--rule-w) solid var(--rule);
+}
+.cp-slot {
+  position: relative;
+  height: 38px;
+  background: var(--surface-1);
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font: 500 11px var(--font-mono);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.cp-slot:nth-child(5n) {
+  border-right: 0;
+}
+.cp-slot:nth-child(n + 6) {
+  border-bottom: 0;
+}
+.cp-slot:hover {
+  background: var(--surface-2);
+}
+.cp-slot[aria-selected="true"] {
+  background: var(--ink);
+  color: var(--surface-1);
+}
+.cp-slot-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 18px var(--space-6) 10px;
+}
+.cp-slot-head h3 {
+  margin: 0;
+  font: 800 24px var(--font-ui);
+  letter-spacing: -0.03em;
+}
+.cp-slot-head span {
+  color: var(--ink-muted);
+  font: 500 12px var(--font-mono);
+}
+.cp-tiles-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 2px var(--space-6) var(--space-4);
+}
+.cp-sub {
+  margin: 14px 0 var(--space-2);
+  color: var(--ink-muted);
+  font: 700 11px var(--font-ui);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.cp-tiles-wrap > div:first-child .cp-sub {
+  margin-top: 0;
+}
+.cp-tiles {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+}
+.cp-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-2) 9px;
+  background: var(--surface-1);
+  border: 1.5px solid var(--line);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--cp-snap),
+    transform var(--cp-snap);
+}
+.cp-tile:hover {
+  border-color: var(--ink);
+}
+.cp-tile:active {
+  transform: scale(0.98);
+}
+.cp-thumb {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 72px;
+  height: 72px;
+  margin: -4px 0;
+}
+.cp-thumb .mur {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: scale(calc(72 / 190));
+  transform-origin: 0 0;
+}
+.cp-tile b {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  font: 700 13px var(--font-ui);
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+  text-align: center;
+}
+.cp-tile small {
+  color: var(--ink-muted);
+  font: 500 11px var(--font-mono);
+  text-align: center;
+}
+.cp-tile.is-on {
+  padding: 7.5px 7.5px 8.5px;
+  border: 2px solid var(--ink);
+}
+.cp-tile.is-on small {
+  color: var(--ink);
+}
+/* The worn check: an ink box, with the tick cut out of a paper layer on top so both follow the theme. */
+.cp-tile.is-on::after,
+.cp-tile.is-on::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 16px;
+  height: 16px;
+}
+.cp-tile.is-on::after {
+  background: var(--ink);
+}
+.cp-tile.is-on::before {
+  z-index: 1;
+  background: var(--surface-1);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.6 2.5L12 5.5' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E")
+    center / 16px 16px no-repeat;
+}
+.cp-tile.is-locked {
+  background: var(--surface-2);
+  border-color: var(--surface-2);
+}
+.cp-tile.is-locked .cp-thumb {
+  opacity: 0.42;
+  filter: grayscale(0.6);
+}
+.cp-tile.is-locked:hover {
+  border-color: var(--ink-struck);
+}
+.cp-tile.is-locked b {
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+.cp-lock {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 14px;
+  height: 14px;
+  stroke: var(--ink-struck);
+  fill: none;
+  stroke-width: 2.2;
+}
+.cp-hint {
+  min-height: 64px;
+  padding: var(--space-3) var(--space-6);
+  border-top: 1px solid var(--line);
+  color: var(--ink-muted);
+  font: 400 13px/1.45 var(--font-ui);
+}
+.cp-hint b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* ---- Collection tab: every Edition at a glance, and the picked one's ten rewards. ---- */
+.cp-collection {
+  grid-template-columns: 336px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.cp-eds {
+  min-height: 0;
+  overflow: auto;
+  background: var(--surface-2);
+  border-right: var(--rule-w) solid var(--rule);
+}
+.cp-eds-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-5) var(--space-2)
+    calc(var(--layout-row-marker) + var(--space-4));
+  background: var(--surface-2);
+  border-bottom: var(--rule-w) solid var(--rule);
+  font: var(--type-status-label);
+  letter-spacing: var(--tracking-status-label);
+  text-transform: uppercase;
+}
+.cp-eds-head span {
+  color: var(--ink-muted);
+  font: var(--type-label-mono);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.cp-ed-row {
+  position: relative;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 6px var(--space-5) 6px
+    calc(var(--layout-row-marker) + var(--space-4));
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.cp-ed-row:hover {
+  background: var(--surface-1);
+}
+.cp-ed-row.sel {
+  background: var(--surface-select);
+  color: var(--ink-on-dark);
+}
+.cp-ed-row.sel::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--layout-row-marker);
+  background: var(--accent);
+}
+.cp-ed-node {
+  width: 34px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  background: var(--surface-1);
+  border: 2px solid var(--line);
+  color: var(--ink-struck);
+  font: 600 11px var(--font-mono);
+}
+.cp-ed-row.done .cp-ed-node {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface-1);
+}
+/* The Edition you're in: an accent outline (a mark) around an ink numeral. */
+.cp-ed-row.now .cp-ed-node {
+  background: var(--surface-1);
+  border-color: var(--accent);
+  color: var(--ink);
+}
+/* The selected row is dark in every theme, so its white box takes a dark numeral. */
+.cp-ed-row.sel.done .cp-ed-node {
+  background: var(--ink-on-dark);
+  border-color: var(--ink-on-dark);
+  color: var(--surface-select);
+}
+.cp-ed-row.sel.ahead .cp-ed-node {
+  background: transparent;
+  border-color: var(--ink-struck);
+  color: var(--ink-dim);
+}
+.cp-ed-name {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.cp-ed-name b {
+  font: var(--type-row-title);
+  letter-spacing: var(--tracking-row-title);
+}
+.cp-ed-name small {
+  overflow: hidden;
+  color: var(--ink-muted);
+  font: var(--type-row-preview);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cp-ed-row.ahead .cp-ed-name b {
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+.cp-ed-row.sel .cp-ed-name b {
+  color: var(--ink-on-dark);
+}
+.cp-ed-row.sel .cp-ed-name small {
+  color: var(--ink-select-muted);
+}
+.cp-dots {
+  display: grid;
+  grid-template-columns: repeat(10, 7px);
+  gap: 3px;
+}
+.cp-dots i {
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--line);
+}
+.cp-dots i.got {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.cp-dots i.next {
+  border-color: var(--accent);
+}
+.cp-ed-row.sel .cp-dots i {
+  border-color: var(--ink-struck);
+}
+.cp-ed-row.sel .cp-dots i.got {
+  background: var(--ink-on-dark);
+  border-color: var(--ink-on-dark);
+}
+.cp-ed-row.sel .cp-dots i.next {
+  border-color: var(--accent);
+}
+
+/* Right: the Edition you picked, with a small Mur that tries its rewards on. */
+.cp-ed {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-3) var(--space-8) 0;
+}
+.cp-ed-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding-bottom: var(--space-2);
+}
+.cp-art.cp-mini {
+  flex: none;
+  width: 120px;
+  height: 120px;
+  background: var(--surface-2);
+}
+.cp-mini .cp-art-in {
+  position: relative;
+  width: 104px;
+  height: 104px;
+}
+.cp-mini .mur {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: scale(calc(104 / 190));
+  transform-origin: 0 0;
+}
+.cp-ed-title {
+  flex: 1;
+  min-width: 0;
+}
+.cp-kick {
+  color: var(--ink-muted);
+  font: var(--type-status-label);
+  letter-spacing: var(--tracking-status-label);
+  text-transform: uppercase;
+}
+.cp-ed-title h2 {
+  margin: 2px 0 10px;
+  font: var(--type-note-title);
+  letter-spacing: var(--tracking-note-title);
+}
+.cp-ed-next {
+  color: var(--ink);
+  text-align: right;
+}
+.cp-ed-line {
+  margin: 0;
+  color: var(--ink-muted);
+  font: 400 15px/1.45 var(--font-ui);
+}
+.cp-cgrid {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+.cp-stk {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 8px 10px;
+  background: var(--surface-1);
+  border: 1.5px solid var(--line);
+  color: var(--ink);
+  text-align: center;
+  transition:
+    border-color var(--cp-snap),
+    transform var(--cp-snap);
+}
+button.cp-stk {
+  cursor: pointer;
+}
+button.cp-stk:hover {
+  border-color: var(--ink);
+}
+button.cp-stk:active {
+  transform: scale(0.98);
+}
+.cp-stk-lv {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--ink-muted);
+  font: 500 11px/16px var(--font-mono);
+}
+.cp-stk-lv em {
+  padding: 0 5px;
+  background: var(--ink);
+  color: var(--surface-1);
+  font-style: normal;
+}
+.cp-stk b {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  font: 700 13px/1.15 var(--font-ui);
+  letter-spacing: -0.01em;
+}
+.cp-stk small {
+  color: var(--ink-muted);
+  font: 500 11px var(--font-mono);
+}
+.cp-stk.owned {
+  border-color: var(--ink);
+}
+.cp-stk.is-on {
+  border-width: 2px;
+  padding: 7.5px 7.5px 9.5px;
+}
+.cp-stk.is-on small {
+  color: var(--ink);
+  font-weight: 600;
+}
+.cp-stk.next {
+  border: 2px solid var(--accent);
+  padding: 7.5px 7.5px 9.5px;
+}
+.cp-stk.next small {
+  color: var(--ink);
+}
+.cp-stk.locked {
+  background: var(--surface-2);
+  border-color: var(--surface-2);
+}
+button.cp-stk.locked:hover {
+  border-color: var(--ink-struck);
+}
+.cp-stk.locked .cp-thumb {
+  opacity: 0.42;
+  filter: grayscale(0.6);
+}
+.cp-stk.locked b {
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+.cp-stk.unknown {
+  background: none;
+  border: 1.5px dashed var(--line);
+}
+.cp-stk.unknown b {
+  color: var(--ink-struck);
+  font-weight: 600;
+}
+.cp-q {
+  width: 72px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  margin: -4px 0;
+  color: var(--line);
+  font: 900 36px var(--font-display);
+}
+.cp-ed .cp-hint {
+  flex: none;
+  min-height: 38px;
+  padding: 8px 0;
+  border: 0;
+}
+.cp-ed-foot {
+  margin-top: auto;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) 0 var(--space-3);
+  border-top: var(--rule-w) solid var(--rule);
+}
+.cp-mi {
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+.cp-ed-foot p {
+  flex: 1;
+  margin: 0;
+  color: var(--ink-muted);
+  font: 400 14px/1.45 var(--font-ui);
+}
+.cp-ed-foot b {
+  color: var(--ink);
+}
+.cp-go {
+  height: var(--layout-button-h);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-m);
+  /* The app's primary button: ink fill, as "New capture". */
+  background: var(--ink);
+  color: var(--surface-1);
+  font: var(--type-button);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* ---- The unlock card and the Edition dialog (they sit over any page, so they carry their own settle) ---- */
+.cp-unlock-dock,
+.cp-scrim {
+  --cp-settle: var(--motion-spring-settle) cubic-bezier(0.2, 0.8, 0.25, 1);
+}
+.cp-unlock-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--layout-footer-h) + var(--space-4));
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+/* A toast already holds the bottom: stack above it. */
+.shell:has(.shell-toast) .cp-unlock-dock {
+  bottom: calc(
+    var(--layout-footer-h) + var(--space-4) + var(--layout-button-h) +
+      var(--space-2)
+  );
+}
+.cp-unlock {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px 10px 10px;
+  background: var(--ink);
+  color: var(--surface-1);
+  pointer-events: auto;
+  animation: cp-unlock-in var(--cp-settle);
+}
+@keyframes cp-unlock-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.cp-unlock :focus-visible {
+  outline-color: var(--surface-1);
+}
+.cp-unlock-art {
+  display: block;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  background: var(--surface-1);
+}
+.cp-unlock-art .cp-thumb {
+  margin: 0;
+  transform: scale(calc(56 / 72));
+  transform-origin: 0 0;
+}
+.cp-unlock-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 220px;
+}
+.cp-unlock-text small {
+  /* The card is ink-filled, light or dark: paper text, a little quieter. */
+  color: var(--surface-1);
+  opacity: 0.75;
+  font: 500 11px var(--font-mono);
+  text-transform: uppercase;
+}
+.cp-unlock-text b {
+  font: 700 16px var(--font-ui);
+}
+.cp-unlock-go {
+  height: 34px;
+  padding: 0 14px;
+  background: var(--surface-1);
+  color: var(--ink);
+  border: 0;
+  font: 700 14px var(--font-ui);
+}
+.cp-unlock-later {
+  background: none;
+  border: 0;
+  color: inherit;
+  font: 600 14px var(--font-ui);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.cp-scrim {
+  position: fixed;
+  inset: 0 0 var(--layout-footer-h) 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: var(--veil);
+  animation: cp-fade-in var(--cp-settle);
+}
+@keyframes cp-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.cp-dialog {
+  width: 520px;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: auto;
+  padding: 28px 32px 24px;
+  background: var(--surface-1);
+  border: var(--rule-w) solid var(--rule);
+  animation: cp-dialog-in var(--cp-settle);
+}
+@keyframes cp-dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+}
+.cp-dialog-row {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.cp-dialog-art {
+  display: block;
+  flex: none;
+  width: 132px;
+  height: 132px;
+}
+.cp-dialog-kick {
+  color: var(--ink-muted);
+  font: 500 12px var(--font-mono);
+  text-transform: uppercase;
+}
+.cp-dialog h2 {
+  margin: 2px 0 0;
+  font: 800 44px var(--font-ui);
+  letter-spacing: -0.04em;
+}
+.cp-dialog p {
+  margin: 14px 0 0;
+  color: var(--ink-muted);
+  font: 400 15px/1.5 var(--font-ui);
+}
+.cp-dialog ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.cp-dialog li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 14px var(--font-ui);
+}
+.cp-dialog li::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--accent);
+}
+.cp-medals {
+  display: flex;
+  gap: 2px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.cp-medals svg {
+  width: 40px;
+  height: 40px;
+  opacity: 0.38;
+}
+.cp-medals svg.now {
+  opacity: 1;
+  transform: scale(1.15);
+}
+.cp-medals svg.past {
+  opacity: 1;
+}
+.cp-dialog-cap {
+  margin-top: 8px;
+  color: var(--ink-muted);
+  font: 500 12px var(--font-mono);
+}
+.cp-dialog .shell-banner {
+  margin: var(--space-4) 0 0;
+}
+.cp-dialog-btns {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 24px;
+}
+.cp-dialog-go {
+  height: 40px;
+  padding: 0 18px;
+  background: var(--ink);
+  color: var(--surface-1);
+  border: 0;
+  font: 700 15px var(--font-ui);
+}
+.cp-dialog-go[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
+.cp-dialog-later {
+  background: none;
+  border: 0;
+  font: 600 15px var(--font-ui);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+/* Reduced motion: no travel, only the 80 ms fade. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .cp-unlock,
+  :root:not([data-motion="full"]) .cp-scrim,
+  :root:not([data-motion="full"]) .cp-dialog {
+    animation: cp-fade var(--motion-reduced) linear;
+  }
+}
+:root[data-motion="reduced"] .cp-unlock,
+:root[data-motion="reduced"] .cp-scrim,
+:root[data-motion="reduced"] .cp-dialog {
+  animation: cp-fade var(--motion-reduced) linear;
+}
+
+/* Focus marker: the accent outline the rest of the shell uses. */
+.cp-next:focus-visible,
+.cp-switch button:focus-visible,
+.cp-tile:focus-visible,
+button.cp-stk:focus-visible,
+.cp-go:focus-visible {
+  outline: var(--rule-field-w) solid var(--accent);
+  outline-offset: 2px;
+}
+.cp-slot:focus-visible,
+.cp-ed-row:focus-visible {
+  outline: var(--rule-field-w) solid var(--accent);
+  outline-offset: -3px;
+}
+
+/* Reduced motion: the bar and the tiles just change. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .cp-meter i,
+  :root:not([data-motion="full"]) .cp-tile,
+  :root:not([data-motion="full"]) .cp-stk {
+    transition: none;
+  }
+  :root:not([data-motion="full"]) .cp-tile:active,
+  :root:not([data-motion="full"]) button.cp-stk:active {
+    transform: none;
+  }
+}
+:root[data-motion="reduced"] .cp-meter i,
+:root[data-motion="reduced"] .cp-tile,
+:root[data-motion="reduced"] .cp-stk {
+  transition: none;
+}
+:root[data-motion="reduced"] .cp-tile:active,
+:root[data-motion="reduced"] button.cp-stk:active {
+  transform: none;
+}
+
+/* Copy GIF, once it has landed on the clipboard: the accent as a fill with its paired ink. */
+.shell-button-primary.is-done {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* Share: the card preview (DESIGN.md > Companion > Share). */
+.cp-share {
+  width: auto;
+  padding: 20px 24px 24px;
+}
+.cp-share:focus {
+  outline: none;
+}
+.cp-share-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cp-share h2 {
+  margin: 0;
+  font: 800 24px var(--font-ui);
+  letter-spacing: -0.03em;
+}
+.cp-share-x {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.cp-share-card {
+  display: grid;
+  place-items: center;
+  width: 460px;
+  height: 260px;
+  margin-top: 16px;
+  /* The card is always light, so its frame is too. */
+  background: #ffffff;
+  outline: var(--rule-w) solid var(--rule);
+  color: #0a0a0a;
+  font: 500 13px var(--font-mono);
+}
+.cp-share-card img {
+  display: block;
+}
+.cp-share-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 20px;
+}
+.cp-share-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 500 14px var(--font-ui);
+  cursor: pointer;
+}
+.cp-share-box input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+.cp-share .shell-button-primary[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}

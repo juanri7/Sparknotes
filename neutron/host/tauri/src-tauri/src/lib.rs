@@ -16,6 +16,7 @@ pub mod dispatcher;
 pub mod export;
 pub mod fakes;
 pub mod focus;
+pub mod gif_clipboard;
 pub mod hotkeys;
 pub mod http;
 pub mod logging;

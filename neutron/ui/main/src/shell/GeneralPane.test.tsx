@@ -183,6 +183,11 @@ describe("Updates", () => {
     await waitFor(() => {
       expect(calls(fake)).toContain("update.download");
     });
+    // The buttons stay disabled until the download call returns, not just
+    // until it is sent; a click before then is dropped.
+    await waitFor(() => {
+      expect((button("Later") as HTMLButtonElement).disabled).toBe(false);
+    });
     fireEvent.click(button("Later"));
     await waitFor(() => {
       expect(calls(fake)).toContain("update.defer");

@@ -395,10 +395,10 @@
 .pane-group-count {
   font: var(--type-label-mono);
 }
-/* Overdue is the only group in cadmium. */
+/* Overdue is the only group with a cadmium rule; the words stay ink. */
 .pane-group.is-overdue {
   border-bottom-color: var(--accent);
-  color: var(--accent);
+  color: var(--ink);
 }
 .pane-action-rows {
   margin: 0;

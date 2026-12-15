@@ -1883,6 +1883,122 @@ impl ::std::convert::TryFrom<::std::string::String> for Companion {
         value.parse()
     }
 }
+#[doc = "`CompanionCopyGifRequest`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct CompanionCopyGifRequest {
+    #[serde(rename = "gifBase64")]
+    pub gif_base64: CompanionCopyGifRequestGifBase64,
+    #[serde(rename = "pngBase64")]
+    pub png_base64: CompanionCopyGifRequestPngBase64,
+}
+#[doc = "`CompanionCopyGifRequestGifBase64`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct CompanionCopyGifRequestGifBase64(::std::string::String);
+impl ::std::ops::Deref for CompanionCopyGifRequestGifBase64 {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<CompanionCopyGifRequestGifBase64> for ::std::string::String {
+    fn from(value: CompanionCopyGifRequestGifBase64) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for CompanionCopyGifRequestGifBase64 {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for CompanionCopyGifRequestGifBase64 {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for CompanionCopyGifRequestGifBase64 {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for CompanionCopyGifRequestGifBase64 {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`CompanionCopyGifRequestPngBase64`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct CompanionCopyGifRequestPngBase64(::std::string::String);
+impl ::std::ops::Deref for CompanionCopyGifRequestPngBase64 {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<CompanionCopyGifRequestPngBase64> for ::std::string::String {
+    fn from(value: CompanionCopyGifRequestPngBase64) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for CompanionCopyGifRequestPngBase64 {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for CompanionCopyGifRequestPngBase64 {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for CompanionCopyGifRequestPngBase64 {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for CompanionCopyGifRequestPngBase64 {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`CompanionCopyGifResponse`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum CompanionCopyGifResponse {
+    OkResult { ok: bool, value: Empty },
+    ErrResult { error: NeutronError, ok: bool },
+}
 #[doc = "`DeletedNote`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]

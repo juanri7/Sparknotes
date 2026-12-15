@@ -1,25 +1,29 @@
 /**
- * S20, Settings -> Companion (Wave 3A; EXPERIENCE.md Starter Pick &
- * Re-pick). Mur with its evolution stage and the lifetime capture count
- * (`capture.stats`). Stable draws Mur only, so there is nothing to pick, even
- * when stored settings name another companion.
+ * S20, Settings -> Companion. Where you are in the Collection (Edition, level
+ * and points, from `capture.stats`), and the way to the Companion page, where
+ * Mur is dressed.
  */
 import { useEffect, useState } from "react";
-import { companionMilestones, companionStage } from "@neutron/ui-tokens";
+import { points, progress, roman } from "@neutron/ui-companion";
 import type { ShellHost } from "../host.js";
 import { Banner } from "./chrome.js";
 import { Section } from "./pane.js";
 
-const ROMAN = ["I", "II", "III", "IV"] as const;
-/** DESIGN.md: Mur's stage names. */
-const STAGES = ["Sticker", "Foil edge", "Layered", "Holo"] as const;
-
 export function CompanionPane({
   host,
+  prestige,
+  onOpen,
 }: {
   host: ShellHost;
+  /** Finished Editions. */
+  prestige: number;
+  /** Go to the Companion page. */
+  onOpen: () => void;
 }): React.JSX.Element {
-  const [lifetime, setLifetime] = useState<number | null>(null);
+  const [stats, setStats] = useState<{
+    notes: number;
+    actionsDone: number;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -29,7 +33,7 @@ export function CompanionPane({
     host
       .invoke("capture.stats", {})
       .then((v) => {
-        if (live) setLifetime(v.lifetimeCaptures);
+        if (live) setStats(v);
       })
       .catch((e: unknown) => {
         if (live) setError(e instanceof Error ? e.message : String(e));
@@ -39,34 +43,29 @@ export function CompanionPane({
     };
   }, [host, attempt]);
 
-  const count = lifetime ?? 0;
-  const stage = companionStage(count);
-  const nextAt: number | undefined = (
-    companionMilestones.stages as readonly number[]
-  )[stage];
+  const pts = stats ? points(stats) : 0;
+  const now = progress(pts, prestige);
 
   return (
     <div className="pane">
       <Section
         id="companion-current"
         title="Your companion"
-        help="Mur lives in your tray and reacts when you capture. It changes a little as your captures add up."
+        help="Dress Mur and see every Edition on the Companion page."
       >
         <p className="shell-status-label" role="status">
-          {lifetime === null
-            ? "COUNTING CAPTURES…"
-            : `${String(count)} ${count === 1 ? "CAPTURE" : "CAPTURES"} · STAGE ${ROMAN[stage - 1] ?? "I"} · ${(STAGES[stage - 1] ?? "").toUpperCase()}`}
+          {stats === null
+            ? "COUNTING POINTS…"
+            : `EDITION ${roman(now.edition)} · LEVEL ${String(now.level)} · ${String(pts)} ${pts === 1 ? "POINT" : "POINTS"}`}
         </p>
-        {lifetime !== null && nextAt !== undefined && (
-          <p className="shell-help">
-            The next stage comes at {String(nextAt)} captures.
-          </p>
-        )}
+        <button type="button" className="shell-button-primary" onClick={onOpen}>
+          Open the Companion page
+        </button>
       </Section>
       {error !== null && (
         <Banner
           alert
-          label="Couldn't count your captures."
+          label="Couldn't count your points."
           cause="Your companion is unchanged."
           detail={error}
           action={{

@@ -37,7 +37,7 @@ import {
   type CSSProperties,
 } from "react";
 import type { CommandValue } from "@neutron/contracts";
-import { Mur } from "@neutron/ui-companion";
+import { Companion } from "@neutron/ui-companion";
 import { isReducedMotion } from "@neutron/ui-motion";
 import { murSizes } from "@neutron/ui-tokens";
 import type { MainHost } from "./host.js";
@@ -607,7 +607,7 @@ export function ActionsView({
 
       {nothing && (
         <div className="shell-empty pane-empty">
-          <Mur size={murSizes.emptyState} />
+          <Companion size={murSizes.emptyState} />
           <h2 className="shell-empty-title">No actions yet.</h2>
           <p className="shell-empty-line">
             Press + Action on any line of a note, and it lands here.
@@ -624,7 +624,7 @@ export function ActionsView({
         >
           {allDone && (
             <div className="pane-alldone">
-              <Mur size={56} state="celebrate" />
+              <Companion size={56} state="celebrate" />
               <p>All done.</p>
             </div>
           )}

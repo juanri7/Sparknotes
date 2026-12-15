@@ -57,7 +57,6 @@ export const murSizes = {
   capture: 72,
   period: 46,
   emptyState: 190,
-  starter: 230,
 } as const;
 
 /**

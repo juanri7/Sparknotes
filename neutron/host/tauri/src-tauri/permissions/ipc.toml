@@ -137,6 +137,11 @@ description = "Allow the main_pin command (main.pin). Main window only: onboardi
 commands.allow = ["main_pin"]
 
 [[permission]]
+identifier = "allow-companion-copy-gif"
+description = "Allow the companion_copy_gif command (companion.copy_gif). Main window only: Copy GIF puts Mur on the clipboard."
+commands.allow = ["companion_copy_gif"]
+
+[[permission]]
 identifier = "allow-settings-get"
 description = "Allow the settings_get command (settings.get)."
 commands.allow = ["settings_get"]
@@ -305,6 +310,7 @@ identifier = "ipc-main"
 description = "IPC commands the main window may invoke."
 permissions = [
   "allow-main-pin",
+  "allow-companion-copy-gif",
   "allow-note-create",
   "allow-note-get",
   "allow-note-list",

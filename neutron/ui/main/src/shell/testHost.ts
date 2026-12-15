@@ -629,6 +629,8 @@ export function makeShellFake(
           | "onboardingCompletedAt"
           | "companion"
           | "colorNames"
+          | "prestige"
+          | "murLook"
         >;
         fake.settings = {
           ...fake.settings,
@@ -642,6 +644,9 @@ export function makeShellFake(
             onboardingCompletedAt: patch.onboardingCompletedAt,
           }),
           ...(patch.companion && { companion: patch.companion }),
+          ...(patch.prestige !== undefined && { prestige: patch.prestige }),
+          // Like the host: the whole look is replaced.
+          ...(patch.murLook && { murLook: patch.murLook }),
           // Like the host: names merge name by name.
           ...(patch.colorNames && {
             colorNames: { ...fake.settings.colorNames, ...patch.colorNames },
@@ -678,6 +683,11 @@ export function makeShellFake(
       case "update.hold":
       case "update.unhold":
         return {};
+      case "companion.copy_gif": {
+        const handler = handlers.get(command);
+        if (handler) return handler(request as never);
+        return {};
+      }
       case "main.pin": {
         const handler = handlers.get(command);
         if (handler) return handler(request as never);

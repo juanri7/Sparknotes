@@ -493,6 +493,14 @@ const CaptureTuckRequest = z
 const MainPinRequest = z
   .object({ pinned: z.boolean() })
   .meta({ title: "MainPinRequest" });
+/**
+ * `companion.copy_gif`: put Mur's GIF on the clipboard as a file (so chats and
+ * Explorer paste the animation) plus a PNG still (for apps that paste images).
+ * Standard base64, like `dataBase64` in `capture.save`. Windows only for now.
+ */
+const CompanionCopyGifRequest = z
+  .object({ gifBase64: z.string().min(1), pngBase64: z.string().min(1) })
+  .meta({ title: "CompanionCopyGifRequest" });
 const CaptureDismissRequest = z
   .object({ draftId: UlidSchema.optional() })
   .meta({ title: "CaptureDismissRequest" });
@@ -826,6 +834,7 @@ export const CommandRegistry = {
   "capture.summon": entry(EmptySchema, CaptureSummonValue),
   "tray.blink": entry(EmptySchema, TrayBlinkValue),
   "main.pin": entry(MainPinRequest, MainPinValue),
+  "companion.copy_gif": entry(CompanionCopyGifRequest, EmptySchema),
   "settings.get": entry(EmptySchema, SettingsSchema),
   "settings.update": entry(SettingsUpdateRequest, SettingsSchema),
   "hotkey.rebind": entry(HotkeyRebindRequest, HotkeyRebindValue),

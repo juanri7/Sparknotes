@@ -2,9 +2,10 @@
  * Mur. Needs @neutron/ui-tokens/gallery.css (--mur-*, --companion-*, --ink).
  * Only transform and opacity ever animate. Everything that moves sits under
  * [data-motion="full"]; under "reduced" Mur shows the final pose.
- * Layers, outside in: .mur (box, ledge clip) > .mur-rise (peek rise, confetti)
- * > .mur-body (tilt, lift, squash springs) > .mur-act (one-shots and loops)
- * > .mur-layer (the SVG still; the new pose fades in over the old one).
+ * Layers, outside in: .mur (box, ledge clip, background) > .mur-rise (peek
+ * rise; prop, effects and confetti) > .mur-body (tilt, lift, squash springs)
+ * > .mur-act (one-shots and loops) > .mur-layer (the SVG stills: back, the
+ * sticker, then the worn pieces and medal; the new pose fades in over the old one).
  */
 .mur {
   position: relative;
@@ -55,22 +56,11 @@
   }
 }
 
-/* Evolution (stage III and up: a deeper red; IV: a pearlescent peel). */
+/* Palette: Mur's colours are applied only here. A picked colour or finish
+   overrides the three --mur-body* inline on .mur. */
 .mur {
   --mur-peel-mid: #151515;
 }
-.mur[data-stage="3"],
-.mur[data-stage="4"] {
-  --mur-body-hi: #f85a33;
-  --mur-body-lo: #a81804;
-}
-.mur[data-stage="4"] {
-  --mur-peel: #e9eeff;
-  --mur-peel-mid: #ffd9f2;
-  --mur-peel-lo: #dde6ff;
-}
-
-/* Palette. The only place Mur's colours are applied. */
 .mur-fill-edge {
   fill: var(--mur-edge);
 }
@@ -140,23 +130,36 @@
   animation: mur-bubble 4000ms ease-in-out infinite;
 }
 
-/* Stage IV's new idle: the peel flutters once a minute. */
-.mur[data-motion="full"][data-loops][data-stage="4"][data-state="idle"]
-  .mur-layer {
-  animation: mur-flutter 60s ease-in-out infinite;
+/* The restless mood fidgets instead of breathing (the mockup's 2 art units: 1.16%). */
+.mur.restless[data-motion="full"][data-loops][data-state="idle"] .mur-act {
+  animation: mur-fidget 1.6s steps(1) infinite;
+}
+/* The star trail twinkles. */
+.mur[data-motion="full"][data-loops] .fx-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mur-twinkle 1.8s ease-in-out infinite;
 }
 
-@keyframes mur-flutter {
+@keyframes mur-fidget {
   0%,
-  97%,
   100% {
     transform: none;
   }
-  98% {
-    transform: rotate(-3deg);
+  20% {
+    transform: translateX(-1.16%) rotate(-2deg);
   }
-  99% {
-    transform: rotate(2deg);
+  45% {
+    transform: translateX(1.16%) rotate(2deg);
+  }
+  70% {
+    transform: translateY(-1.16%);
+  }
+}
+@keyframes mur-twinkle {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.7);
   }
 }
 @keyframes mur-rise {

@@ -35,6 +35,7 @@ export type CommandId =
   | "editor"
   | "line.action"
   | "go.actions"
+  | "go.companion"
   | "settings"
   | "note.actions"
   | "window.close"
@@ -44,6 +45,7 @@ export type CommandId =
 /** What a palette row draws; the palette owns the pictures. */
 export type CommandIcon =
   | "plus"
+  | "spark"
   | "trash"
   | "inbox"
   | "note"
@@ -142,6 +144,14 @@ export const COMMANDS: readonly Command[] = [
     title: "Go to Actions",
     keys: ["G A"],
     icon: "actions",
+    palette: true,
+  },
+  {
+    id: "go.companion",
+    title: "Open Companion",
+    hint: "Companion",
+    keys: ["G M"],
+    icon: "spark",
     palette: true,
   },
   {

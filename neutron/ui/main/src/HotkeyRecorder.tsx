@@ -111,7 +111,7 @@ export function formatChord(
       e.key === "Unidentified"
     ) {
       return null;
-    } else if (e.key.length === 1) {
+    } else if (e.key.length === 1 && e.key !== "+") {
       if (e.key.trim() === "") return null;
       key = e.key.toUpperCase();
     } else {

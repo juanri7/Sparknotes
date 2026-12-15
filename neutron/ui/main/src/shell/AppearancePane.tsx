@@ -8,7 +8,7 @@
  * at the chosen size, using the same tokens as the real surfaces.
  */
 import { useEffect, useRef } from "react";
-import { Mur } from "@neutron/ui-companion";
+import { Companion } from "@neutron/ui-companion";
 import { bindingMatches } from "../keymap.js";
 import type { ResolvedAppearance, SettingsPatch, Theme } from "./appearance.js";
 import { RadioGroup } from "./controls.js";
@@ -80,7 +80,10 @@ function Preview({ step }: { step: TextStep }): React.JSX.Element {
           <div className="shell-moment">
             Saved
             <span className="shell-moment-stop">
-              <Mur state="happy" size={Math.round(step.moment * PERIOD)} />
+              <Companion
+                state="happy"
+                size={Math.round(step.moment * PERIOD)}
+              />
             </span>
           </div>
           <p className="shell-moment-meta">N° 0143 · filed to Inbox</p>

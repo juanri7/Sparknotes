@@ -28,6 +28,7 @@ import {
   trayCornerForOs,
 } from "./index.js";
 import type { CaptureHost, CaptureSummonSource } from "./index.js";
+import { COLORS } from "@neutron/ui-companion";
 import { installKeyBuffer } from "./keystroke-buffer.js";
 
 beforeEach(() => {
@@ -37,6 +38,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  document.documentElement.style.removeProperty("--accent");
+  document.documentElement.style.removeProperty("--accent-ink");
   for (const name of ["theme", "textStep", "motion"]) {
     // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
     delete document.documentElement.dataset[name];
@@ -1571,6 +1574,34 @@ describe("capture view", () => {
       expect(h.count("capture.tuck")).toHaveLength(1);
       expect(h.count("tray.blink")).toHaveLength(1);
     });
+  });
+});
+
+describe("the saved Mur look", () => {
+  it("the accent follows Mur's colour", async () => {
+    const accent = () =>
+      document.documentElement.style.getPropertyValue("--accent");
+    const h = await open({ murLook: { color: "ocean" } });
+    expect(accent()).toBe(COLORS["ocean"]?.body);
+    h.changeSettings({ murLook: { color: "red", finish: "watermelon" } });
+    await tick();
+    expect(accent()).toBe("");
+  });
+
+  it("the capture window's Mur wears the saved look and medal", async () => {
+    await open({ murLook: { face: "blush" }, prestige: 2 });
+    const mur = document.querySelector(".capture-body .mur");
+    expect(mur?.querySelector('[data-item="blush"]')).toBeTruthy();
+    expect(mur?.querySelector('[data-medal="2"]')).toBeTruthy();
+  });
+
+  it("the Saved moment's Mur wears it too", async () => {
+    const h = await open({ murLook: { head: "tomatoStem" }, prestige: 2 });
+    await saveIntoMoment(h);
+    const mur = document.querySelector(".moment-stop .mur");
+    // The moment's Mur is small: head items and a pip, no face or full medal.
+    expect(mur?.querySelector('[data-item="tomatoStem"]')).toBeTruthy();
+    expect(mur?.querySelector("[data-pip]")).toBeTruthy();
   });
 });
 

@@ -42,6 +42,20 @@ describe("formatChord", () => {
       }),
     ).toBe("Ctrl+Shift+Cmd+K");
   });
+  it("names a plus key by its physical key, never a second '+'", () => {
+    expect(
+      formatChord({ ...base, key: "+", code: "NumpadAdd", ctrlKey: true }),
+    ).toBe("Ctrl+NumpadAdd");
+    expect(
+      formatChord({
+        ...base,
+        key: "+",
+        code: "Equal",
+        ctrlKey: true,
+        shiftKey: true,
+      }),
+    ).toBe("Ctrl+Shift+Equal");
+  });
   it("ignores the arming keys and bare modifiers", () => {
     expect(formatChord({ ...base, key: "Enter", code: "Enter" })).toBeNull();
     expect(formatChord({ ...base, key: "Escape", code: "Escape" })).toBeNull();

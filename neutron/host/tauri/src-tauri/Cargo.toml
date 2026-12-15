@@ -1,6 +1,6 @@
 [package]
 name = "neutron"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2021"
 description = "Spark desktop — capture-first notes (Tauri 2 host)"
 authors = ["Spark"]
@@ -76,6 +76,9 @@ objc2-app-kit = "0.3.2"
 windows-sys = { version = "0.61.2", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",           # H2: square capture corners on Windows 11
+    "Win32_System_DataExchange",    # companion.copy_gif: the clipboard
+    "Win32_System_Ole",             # companion.copy_gif: CF_HDROP
+    "Win32_System_Memory",          # companion.copy_gif: GlobalAlloc for the clipboard
     "Win32_System_Registry",        # H3: the taskbar's light/dark theme for the tray icon
     "Win32_System_Threading",
     "Win32_System_JobObjects",

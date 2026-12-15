@@ -137,8 +137,8 @@ export function useSettings(
 
   const update = useCallback(
     (patch: SettingsPatch): Promise<void> => {
-      // Only appearance, motion and the color names (Wave 2: a rename
-      // shows everywhere as it is typed) are applied ahead of the host;
+      // Only appearance, motion, Mur's look and the color names (Wave 2: a
+      // rename shows everywhere as it is typed) are applied ahead of the host;
       // anything else in a patch shows up through the re-read on
       // `settings.changed`.
       setSettings(
@@ -147,6 +147,7 @@ export function useSettings(
             ...s,
             appearance: { ...s.appearance, ...patch.appearance },
             ...(patch.motion && { motion: patch.motion }),
+            ...(patch.murLook && { murLook: patch.murLook }),
             ...(patch.colorNames && {
               colorNames: { ...s.colorNames, ...patch.colorNames },
             }),

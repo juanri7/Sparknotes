@@ -185,7 +185,7 @@ pub enum HostCommand {
 /// A `*.changed` event awaiting broadcast: (event name, payload value).
 pub type PendingEvent = (String, Value);
 
-pub(crate) fn err_value(error: NeutronError) -> Value {
+pub fn err_value(error: NeutronError) -> Value {
     serde_json::to_value(err_result::<Value>(error)).expect("error serializes")
 }
 
@@ -919,22 +919,11 @@ pub async fn apply(
                     );
                 }
             }
-            if req.patch.companion.is_some() {
-                let lifetime = match state.repo.lifetime_captures().await {
-                    NeutronResult::OkResult { value, .. } => value,
-                    NeutronResult::ErrResult { error, .. } => return (err_value(error), vec![]),
-                };
-                if repick_locked(&state.settings, &req.patch, lifetime) {
-                    return (
-                        err_value(io_failed(
-                            "settings.update",
-                            format!(
-                                "the companion can change after {REPICK_MILESTONE} captures ({lifetime} so far)"
-                            ),
-                        )),
-                        vec![],
-                    );
-                }
+            if repick_locked(&state.settings, &req.patch) {
+                return (
+                    err_value(io_failed("settings.update", "Tally joins at Edition II")),
+                    vec![],
+                );
             }
             // AUDIT-30: clone -> mutate -> write atomically to disk FIRST;
             // only commit memory and emit `settings.changed` on `Ok(())`.
@@ -1429,16 +1418,12 @@ fn apply_settings_patch(settings: &mut Settings, patch: SettingsPatch) {
     settings.rev += 1;
 }
 
-/// Wave 3A (S20): captures before the companion can be re-picked. The pick
-/// during first run (before `onboardingCompletedAt`) is always free.
-pub const REPICK_MILESTONE: i64 = 100;
-
-/// Whether `patch` changes the companion after first run before the milestone.
-fn repick_locked(settings: &Settings, patch: &SettingsPatch, lifetime: i64) -> bool {
-    let current = settings.companion.unwrap_or(Companion::Mur);
-    patch.companion.is_some_and(|c| c != current)
-        && settings.onboarding_completed_at.is_some()
-        && lifetime < REPICK_MILESTONE
+/// Everyone starts as Mur. Tally joins at Edition II (`prestige >= 1`); anyone
+/// already on Tally keeps it, and Mur is always allowed.
+fn repick_locked(settings: &Settings, patch: &SettingsPatch) -> bool {
+    patch.companion == Some(Companion::Tally)
+        && settings.companion != Some(Companion::Tally)
+        && settings.prestige.unwrap_or(0) < 1
 }
 
 /// What the generated types cannot say: typify keeps `textStep >= 1`
@@ -3369,9 +3354,10 @@ mod tests {
         );
     }
 
-    /// Wave 3A: `capture.stats`, the companion pick, and the re-pick lock.
+    /// Everyone starts as Mur; Tally joins at Edition II (`prestige >= 1`).
+    /// Anyone already on Tally keeps it, and Mur is always allowed.
     #[tokio::test]
-    async fn companion_pick_is_free_in_first_run_then_waits_for_100_captures() {
+    async fn tally_joins_at_edition_ii() {
         let mut s = state();
         let pick = |rev: i64, companion: Companion| {
             HostCommand::SettingsUpdate(Box::new(SettingsUpdateRequest {
@@ -3382,10 +3368,33 @@ mod tests {
                 },
             }))
         };
-        let (stats, _) = apply(&mut s, HostCommand::CaptureStats, NOW).await;
-        assert_eq!(stats["value"]["lifetimeCaptures"], 0);
 
-        // First run (no onboarding stamp): picking is free; the skin follows.
+        // Edition I: Tally is not on offer, first run or not.
+        let (locked, _) = {
+            let cmd = pick(s.settings.rev, Companion::Tally);
+            apply(&mut s, cmd, NOW)
+        }
+        .await;
+        assert_eq!(locked["ok"], false, "{locked}");
+        assert!(
+            locked.to_string().contains("Tally joins at Edition II"),
+            "{locked}"
+        );
+        assert_ne!(s.settings.companion, Some(Companion::Tally));
+
+        // Edition II: Tally can be picked, and the skin follows.
+        let (up, _) = {
+            let cmd = HostCommand::SettingsUpdate(Box::new(SettingsUpdateRequest {
+                rev: s.settings.rev,
+                patch: SettingsPatch {
+                    prestige: Some(1),
+                    ..Default::default()
+                },
+            }));
+            apply(&mut s, cmd, NOW)
+        }
+        .await;
+        assert_eq!(up["ok"], true, "{up}");
         let (picked, _) = {
             let cmd = pick(s.settings.rev, Companion::Tally);
             apply(&mut s, cmd, NOW)
@@ -3395,48 +3404,31 @@ mod tests {
         assert_eq!(picked["value"]["companion"], "tally");
         assert_eq!(picked["value"]["appearance"]["skin"], "instrument");
 
-        // After first run, a different companion waits for the milestone.
-        s.settings.onboarding_completed_at = Some("2026-12-06T00:00:00.000Z".into());
-        let (locked, _) = {
+        // Back to Mur is always allowed.
+        let (back, _) = {
             let cmd = pick(s.settings.rev, Companion::Mur);
             apply(&mut s, cmd, NOW)
         }
         .await;
-        assert_eq!(locked["ok"], false, "{locked}");
-        assert_eq!(s.settings.companion, Some(Companion::Tally));
-        // Re-saving the same companion is not a re-pick.
+        assert_eq!(back["ok"], true, "{back}");
+        assert_eq!(back["value"]["appearance"]["skin"], "gallery");
+
+        // Someone who already picked Tally keeps it at Edition I, and may leave it.
+        let mut old = state();
+        old.settings.companion = Some(Companion::Tally);
         let (same, _) = {
-            let cmd = pick(s.settings.rev, Companion::Tally);
-            apply(&mut s, cmd, NOW)
+            let cmd = pick(old.settings.rev, Companion::Tally);
+            apply(&mut old, cmd, NOW)
         }
         .await;
         assert_eq!(same["ok"], true, "{same}");
-
-        for i in 0..REPICK_MILESTONE {
-            let (saved, _) = apply(
-                &mut s,
-                HostCommand::CaptureSave(CaptureSaveRequest {
-                    attachments: vec![],
-                    body: format!("capture {i}"),
-                    source: None,
-                    tags: vec![],
-                    material: None,
-                    enrich: None,
-                }),
-                NOW,
-            )
-            .await;
-            assert_eq!(saved["ok"], true);
-        }
-        let (stats, _) = apply(&mut s, HostCommand::CaptureStats, NOW).await;
-        assert_eq!(stats["value"]["lifetimeCaptures"], REPICK_MILESTONE);
-        let (repicked, _) = {
-            let cmd = pick(s.settings.rev, Companion::Mur);
-            apply(&mut s, cmd, NOW)
+        let (left, _) = {
+            let cmd = pick(old.settings.rev, Companion::Mur);
+            apply(&mut old, cmd, NOW)
         }
         .await;
-        assert_eq!(repicked["ok"], true, "{repicked}");
-        assert_eq!(repicked["value"]["appearance"]["skin"], "gallery");
+        assert_eq!(left["ok"], true, "{left}");
+        assert_eq!(old.settings.companion, Some(Companion::Mur));
     }
 
     #[tokio::test]

@@ -223,6 +223,30 @@ fn main_pin(args: Value) -> Value {
     }
 }
 
+/// `companion.copy_gif`: the GIF as a file plus a PNG still, on the clipboard.
+/// Windows only for now; other systems answer `io_failed`.
+#[tauri::command]
+fn companion_copy_gif(window: tauri::WebviewWindow, args: Value) -> Value {
+    match dispatcher::parse_envelope::<neutron::contracts_gen::CompanionCopyGifRequest>(
+        "companion.copy_gif",
+        args,
+    ) {
+        Ok(req) => {
+            // The clipboard needs an owner window; the caller is the main window.
+            #[cfg(windows)]
+            let owner = window.hwnd().map_or(0, |h| h.0 as isize);
+            #[cfg(not(windows))]
+            let owner = 0;
+            let _ = &window;
+            match neutron::gif_clipboard::copy_gif(owner, &req.gif_base64, &req.png_base64) {
+                Ok(()) => dispatcher::ok_value(neutron::contracts_gen::Empty {}),
+                Err(e) => dispatcher::err_value(e),
+            }
+        }
+        Err(e) => e,
+    }
+}
+
 /// Task 18 (slice acceptance): UI-side bench marker.
 ///
 /// Raw command, deliberately OUTSIDE the typed Neutron IPC contract —
@@ -644,6 +668,7 @@ fn main() {
             capture_tuck,
             tray_blink,
             main_pin,
+            companion_copy_gif,
             // Task 18: bench markers (raw command, outside the typed
             // contract). Registered always; no-ops without `--bench-markers`.
             bench_marker,

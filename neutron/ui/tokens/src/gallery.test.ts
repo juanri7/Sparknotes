@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { COLORS } from "../../companion/src/art/colors.js";
 import {
   companionMilestones,
   companionPeek,
@@ -153,7 +154,7 @@ const block = (selector: string): Decls => {
   return b.decls;
 };
 
-const light = block(":root");
+const light = block(':root, [data-theme="light"]');
 const derived = block(":root, [data-text-step]");
 const dark = block('[data-theme="dark"]');
 const systemDark = block(':root:not([data-theme]), :root[data-theme="system"]');
@@ -165,6 +166,16 @@ const stepBlock = (step: string): Decls =>
 const colors = tree(design, "colors") as Record<string, string>;
 const typography = tree(design, "typography");
 const textSize = tree(design, "text-size");
+
+describe("Gallery tokens: light theme scope", () => {
+  it("re-declares the light values under [data-theme=light], so a subtree can opt out of dark (Copy GIF's hidden Murs)", () => {
+    const b = blocks.find((x) =>
+      x.selector.split(", ").includes('[data-theme="light"]'),
+    );
+    expect(b?.decls["--mur-body"]).toBe("#e12b0e");
+    expect(b?.decls["--mur-shadow-o"]).toBe("0.16");
+  });
+});
 
 describe.skipIf(!hasDesign)("Gallery tokens: colors", () => {
   const twins = Object.keys(colors).filter(
@@ -380,7 +391,6 @@ describe.skipIf(!hasDesign)("Gallery tokens: motion and Mur", () => {
       capture: num(str(sizes, "capture")),
       period: num(str(sizes, "period")),
       emptyState: num(str(sizes, "empty-state")),
-      starter: num(str(sizes, "starter")),
     });
     const peek = tree(motion, "companion-peek");
     expect(companionPeek).toEqual({
@@ -394,6 +404,18 @@ describe.skipIf(!hasDesign)("Gallery tokens: motion and Mur", () => {
     expect(light["--companion-breath-duration"]).toBe("3600ms");
     expect(str(idle, "blink")).toBe("every 6s");
     expect(light["--companion-blink-every"]).toBe("6000ms");
+  });
+});
+
+describe.skipIf(!hasDesign)("Mur's colours", () => {
+  it("every companion colour matches DESIGN.md", () => {
+    const named = tree(tree(tree(design, "companions"), "mur"), "colors");
+    expect(Object.keys(named).sort()).toEqual(Object.keys(COLORS).sort());
+    for (const [id, hex] of Object.entries(named)) {
+      expect(COLORS[id]?.body.toLowerCase(), id).toBe(
+        (hex as string).toLowerCase(),
+      );
+    }
   });
 });
 

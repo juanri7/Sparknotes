@@ -11,8 +11,8 @@ import {
 } from "./commands.js";
 
 describe("CommandRegistry", () => {
-  it("registers all 47 commands", () => {
-    expect(COMMAND_NAMES).toHaveLength(47);
+  it("registers all 48 commands", () => {
+    expect(COMMAND_NAMES).toHaveLength(48);
   });
 
   it("actions.create takes a note, a text and an optional date-shaped due", () => {
@@ -36,6 +36,23 @@ describe("CommandRegistry", () => {
     expect(entry.result.parse({ ok: true, value: { pinned: false } })).toEqual({
       ok: true,
       value: { pinned: false },
+    });
+  });
+
+  it("companion.copy_gif takes the GIF and a PNG as base64, and answers empty", () => {
+    const entry = CommandRegistry["companion.copy_gif"];
+    expect(
+      entry.request.parse({ gifBase64: "R0lG", pngBase64: "iVBO" }),
+    ).toEqual({ gifBase64: "R0lG", pngBase64: "iVBO" });
+    expect(
+      entry.request.safeParse({ gifBase64: "", pngBase64: "iVBO" }).success,
+    ).toBe(false);
+    expect(
+      entry.request.safeParse({ gifBase64: "R0lG", pngBase64: "" }).success,
+    ).toBe(false);
+    expect(entry.result.parse({ ok: true, value: {} })).toEqual({
+      ok: true,
+      value: {},
     });
   });
 

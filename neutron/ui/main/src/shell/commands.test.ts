@@ -59,6 +59,7 @@ describe("the registry", () => {
     expect(keys("list")).toEqual(["Mod+1"]);
     expect(keys("editor")).toEqual(["Mod+2"]);
     expect(keys("go.actions")).toEqual(["G A"]);
+    expect(keys("go.companion")).toEqual(["G M"]);
     expect(keys("settings")).toEqual(["Mod+,"]);
     expect(keys("window.close")).toEqual(["Mod+W"]);
     expect(keys("delete")).toEqual(["Mod+Backspace", "Delete"]);

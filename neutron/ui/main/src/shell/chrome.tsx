@@ -7,9 +7,9 @@
 import { memo, useEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import type { PlatformInfo } from "@neutron/contracts";
-import { Mur, type MurState } from "@neutron/ui-companion";
+import { Companion, type MurState } from "@neutron/ui-companion";
 
-export type Dest = "inbox" | "actions" | "settings";
+export type Dest = "inbox" | "actions" | "companion" | "settings";
 
 /* ---- icons: 24px grid, 1.75 stroke, drawn at 22px on the rail ----------- */
 
@@ -36,6 +36,14 @@ const ICONS = {
     </>
   ),
   check: <path d="M20 6 9 17l-5-5" />,
+  close: <path d="M6 6l12 12M18 6 6 18" />,
+  share: <path d="M12 15V3M7 8l5-5 5 5M5 12v8h14v-8" />,
+  copy: (
+    <>
+      <rect x="8" y="8" width="12" height="12" />
+      <path d="M4 16V4h12" />
+    </>
+  ),
   trash: <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 10v6M14 10v6" />,
 } as const;
 
@@ -134,9 +142,9 @@ function RailItem({
 const NO_DOTS: Partial<Record<Dest, string>> = {};
 
 /**
- * Mur's slot, Inbox and Actions, and Settings pinned to the bottom. Mur's
- * state is the caller's; `dots` names the destinations with something
- * waiting (an update, on Settings).
+ * Mur's slot (the Companion), Inbox and Actions, and Settings pinned to the
+ * bottom. Mur's state is the caller's; `dots` names the destinations with
+ * something waiting (an update, on Settings).
  */
 export const Rail = memo(function Rail({
   active,
@@ -152,7 +160,19 @@ export const Rail = memo(function Rail({
   return (
     <nav className="shell-rail" aria-label="Main">
       <div className="shell-companion">
-        <Mur size={40} state={mur} />
+        <button
+          type="button"
+          className="shell-rail-mur"
+          aria-label="Companion"
+          aria-current={active === "companion" ? "page" : undefined}
+          onClick={() => {
+            onGo("companion");
+          }}
+        >
+          <span aria-hidden="true">
+            <Companion size={40} state={mur} />
+          </span>
+        </button>
       </div>
       {RAIL.map((r) => (
         <RailItem
@@ -182,12 +202,15 @@ export const Rail = memo(function Rail({
 export function Header({
   title,
   count,
+  badges,
   search,
   right,
 }: {
   title: string;
   /** A live number, never a control. Agrees with the footer counter. */
   count?: number;
+  /** Static badges after the title (the Companion's level and Edition). */
+  badges?: ReactNode;
   search?: ReactNode;
   right?: ReactNode;
 }): React.JSX.Element {
@@ -203,6 +226,7 @@ export function Header({
           {count}
         </span>
       )}
+      {badges}
       {search}
       <div className="shell-header-gap" />
       {right}

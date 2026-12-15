@@ -33,11 +33,25 @@ import type {
   NoteColor,
   PlatformInfo,
 } from "@neutron/contracts";
-import type { MurState } from "@neutron/ui-companion";
+import {
+  COLLECTIONS,
+  LookProvider,
+  applyAccent,
+  points,
+  progress,
+  roman,
+  type MurState,
+} from "@neutron/ui-companion";
 import type { HotkeyStatus, ShellHost } from "../host.js";
 import { isTextField } from "../keymap.js";
 import { useNotes } from "../notes.js";
 import { ActionsView } from "../ActionsView.js";
+import { CompanionView, type CompanionTab } from "../CompanionView.js";
+import { EditionDialog } from "../companion/EditionDialog.js";
+import { UnlockCard } from "../companion/UnlockCard.js";
+import { levelNow, useCompanionStats } from "../companion/useCompanionStats.js";
+import { wear } from "../companion/useTryOn.js";
+import { useUnlockCard } from "../companion/useUnlockCard.js";
 import {
   applyAppearance,
   resolveAppearance,
@@ -89,6 +103,7 @@ import { useUpdate, type UseUpdate } from "./useUpdate.js";
 const TITLES: Record<Dest, string> = {
   inbox: "Inbox",
   actions: "Actions",
+  companion: "Companion",
   settings: "Settings",
 };
 
@@ -209,8 +224,16 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
     setToast(null);
   }, []);
 
+  // The Edition dialog shows a refused Start itself, so the toast stays quiet
+  // while that write is in flight.
+  const startWrite = useRef<{ failed: boolean; error: unknown } | null>(null);
   const onSettingsError = useCallback(
-    (kind: "read" | "write") => {
+    (kind: "read" | "write", e?: unknown) => {
+      if (kind === "write" && startWrite.current) {
+        startWrite.current.failed = true;
+        startWrite.current.error = e;
+        return;
+      }
       showToast(
         kind === "write"
           ? "Couldn't save that setting."
@@ -293,11 +316,23 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
   )?.keys;
 
   const appearance = useMemo(() => resolveAppearance(settings), [settings]);
+  const murLook = settings?.murLook;
+  const prestige = settings?.prestige ?? 0;
+  const lookValue = useMemo(
+    () => ({ ...(murLook && { look: murLook }), prestige }),
+    [murLook, prestige],
+  );
   // Nothing is applied before settings land: the host's init script already
   // painted the saved appearance, and the defaults would undo it.
   useLayoutEffect(() => {
     if (settings) applyAppearance(document.documentElement, appearance);
   }, [settings, appearance]);
+  // Mur's colour is the accent.
+  const accentColor = murLook?.color;
+  const settingsLoaded = settings !== null;
+  useLayoutEffect(() => {
+    if (settingsLoaded) applyAccent(document.documentElement, accentColor);
+  }, [settingsLoaded, accentColor]);
 
   // First run: the fresh welcome shows once settings say it hasn't been done.
   // `replay` is Settings -> General walking through it again.
@@ -328,6 +363,13 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
   }, []);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // The Companion's tab lives here so the footer can follow it; it opens on Mur.
+  const [companionTab, setCompanionTab] = useState<CompanionTab>("mur");
+  const companionCounts = useCompanionStats(host);
+  const companionLevel = companionCounts.stats
+    ? levelNow(companionCounts.stats, prestige)
+    : null;
+
   const selectedIdRef = useRef<string | null>(null);
   selectedIdRef.current = selectedId;
   const selectNote = useCallback((id: string | null) => {
@@ -554,6 +596,61 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
     },
     [],
   );
+
+  // Share copies a card of the saved look (never the wardrobe's try-on). Windows only for now.
+  const share = {
+    onCopied: () => {
+      showToast("GIF copied. Paste it into Slack, Discord, Teams or an email.");
+      murFlash("happy", 700);
+    },
+  };
+
+  // A save that unlocks something shows a card (wherever you are); the next
+  // Edition's dialog opens from that card or from the Collection tab.
+  const [editionOpen, setEditionOpen] = useState(false);
+  const { card: unlock, dismiss: dismissUnlock } = useUnlockCard(
+    companionCounts.stats,
+    prestige,
+  );
+  const editionPts = companionCounts.stats ? points(companionCounts.stats) : 0;
+  const editionReady = progress(editionPts, prestige).ready;
+  // The dialog only shows while an Edition is ready. When that stops (the host
+  // is already ahead, points fell), forget the ask: it must not reopen by
+  // itself when the next Edition is ready.
+  useEffect(() => {
+    if (!editionReady) setEditionOpen(false);
+  }, [editionReady]);
+  /** Where focus lands when what had it (a card, a button) is gone: the page, or Mur in the rail. */
+  const companionHome = useCallback(
+    () =>
+      document.querySelector<HTMLElement>(".cp") ??
+      document.querySelector<HTMLElement>(".shell-rail-mur"),
+    [],
+  );
+  /** The card is about to go: if it has focus, hand it on. */
+  const leaveCard = () => {
+    if (document.activeElement?.closest(".cp-unlock")) companionHome()?.focus();
+    dismissUnlock();
+  };
+  const startEdition = useCallback(async () => {
+    const write = { failed: false, error: undefined as unknown };
+    startWrite.current = write;
+    try {
+      await update({ prestige: prestige + 1 });
+    } finally {
+      startWrite.current = null;
+    }
+    if (write.failed) {
+      throw write.error instanceof Error
+        ? write.error
+        : new Error(String(write.error));
+    }
+    setEditionOpen(false);
+    showToast(
+      `Edition ${roman(prestige + 2)}. ${COLLECTIONS[prestige + 2] ?? ""} starts now.`,
+    );
+    murFlash("happy", 700);
+  }, [update, prestige, showToast, murFlash]);
 
   const noteName = useCallback(
     (id: string): string => {
@@ -802,6 +899,13 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
   /** Bumped by `C`: the reader's color menu opens. */
   const [colorOpen, setColorOpen] = useState(0);
 
+  /** The Companion always opens on Mur; clicking its rail slot again changes nothing. */
+  const navDest = nav.dest;
+  const openCompanion = useCallback(() => {
+    if (navDest !== "companion") setCompanionTab("mur");
+    go("companion");
+  }, [navDest, go]);
+
   /** A note is open in the inbox: what Delete acts on. */
   const noteOpen = nav.dest === "inbox" && selectedId !== null;
 
@@ -838,6 +942,9 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
       }
       case "go.actions":
         go("actions");
+        return true;
+      case "go.companion":
+        openCompanion();
         return true;
       case "settings":
         go("settings");
@@ -1004,6 +1111,8 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
     () =>
       footerFor({
         dest: nav.dest,
+        tab: companionTab,
+        level: companionLevel,
         pane,
         step: appearance.textStep.step,
         position: selectedIndex + 1,
@@ -1015,6 +1124,8 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
       }),
     [
       nav.dest,
+      companionTab,
+      companionLevel,
       pane,
       appearance.textStep.step,
       selectedIndex,
@@ -1248,6 +1359,7 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
         update={updateSettings}
         flushEditor={flushEditor}
         onReplayOnboarding={replayOnboarding}
+        onOpenCompanion={openCompanion}
         onNoteRestored={onNoteRestored}
         onNotePurged={onNotePurged}
         hotkeyStatus={hotkeyStatus}
@@ -1266,6 +1378,21 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
         />
       </div>
     );
+  } else if (nav.dest === "companion") {
+    other = (
+      <CompanionView
+        host={host}
+        settings={effectiveSettings}
+        update={updateSettings}
+        tab={companionTab}
+        onTab={setCompanionTab}
+        onStartEdition={() => {
+          setEditionOpen(true);
+        }}
+        counts={companionCounts}
+        share={platform.os === "windows" && settings ? share : undefined}
+      />
+    );
   }
 
   if (firstRun) {
@@ -1282,64 +1409,109 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
   }
 
   return (
-    <div className="shell">
-      <Rail
-        active={nav.dest}
-        mur={mur}
-        {...(updateWaiting && { dots: UPDATE_DOT })}
-        onGo={(dest) => {
-          // Inbox from the rail is always the whole list, even from a
-          // #tag / @mention view.
-          if (dest === "inbox") setRelation(null);
-          go(dest);
-        }}
-      />
-      <div className="shell-main">
-        {nav.dest === "inbox" ? (
-          <Header
-            title={TITLES.inbox}
-            {...(notesLoading && notesTotal === 0 ? {} : { count: shownTotal })}
-            search={
-              <SearchField
-                value={searchText}
-                onChange={onSearch}
-                inputRef={searchRef}
-              />
-            }
-            right={newCapture}
-          />
-        ) : (
-          <Header
-            title={TITLES[nav.dest]}
-            right={nav.dest === "settings" ? savedAutomatically : newCapture}
+    <LookProvider value={lookValue}>
+      <div className="shell">
+        <Rail
+          active={nav.dest}
+          onGo={(dest) => {
+            // Inbox from the rail is always the whole list, even from a
+            // #tag / @mention view.
+            if (dest === "inbox") setRelation(null);
+            if (dest === "companion") openCompanion();
+            else go(dest);
+          }}
+          mur={mur}
+          {...(updateWaiting && { dots: UPDATE_DOT })}
+        />
+        <div className="shell-main">
+          {nav.dest === "inbox" ? (
+            <Header
+              title={TITLES.inbox}
+              {...(notesLoading && notesTotal === 0
+                ? {}
+                : { count: shownTotal })}
+              search={
+                <SearchField
+                  value={searchText}
+                  onChange={onSearch}
+                  inputRef={searchRef}
+                />
+              }
+              right={newCapture}
+            />
+          ) : nav.dest === "companion" ? null : (
+            <Header
+              title={TITLES[nav.dest]}
+              right={nav.dest === "settings" ? savedAutomatically : newCapture}
+            />
+          )}
+          <div className="shell-inbox" hidden={nav.dest !== "inbox"}>
+            {inbox}
+          </div>
+          {other}
+        </div>
+        <Footer counter={counter} hints={hints} {...(status && { status })} />
+        <Toast key={toast?.id} toast={toast} onDismiss={dismissToast} />
+        {unlock && (
+          <UnlockCard
+            key={unlock.id}
+            reward={unlock.reward}
+            ready={unlock.ready}
+            {...(murLook && { look: murLook })}
+            onWear={() => {
+              leaveCard();
+              // Before the first read there is no look to build on: writing
+              // now would wipe the saved one.
+              if (settings) {
+                updateSettings({
+                  murLook: wear(
+                    murLook ?? {},
+                    unlock.reward.slot,
+                    unlock.reward.id,
+                  ),
+                });
+              }
+            }}
+            onLater={() => {
+              leaveCard();
+              if (unlock.ready) setEditionOpen(true);
+            }}
           />
         )}
-        <div className="shell-inbox" hidden={nav.dest !== "inbox"}>
-          {inbox}
-        </div>
-        {other}
+        {editionOpen && editionReady && (
+          <EditionDialog
+            prestige={prestige}
+            pts={editionPts}
+            look={murLook ?? {}}
+            onStart={startEdition}
+            fallbackFocus={companionHome}
+            onClose={() => {
+              setEditionOpen(false);
+            }}
+          />
+        )}
+        {palette && (
+          <Palette
+            host={host}
+            commands={paletteCommands}
+            settings={paletteSettings}
+            openNote={openNote}
+            initialQuery={palette.query}
+            onClose={closePalette}
+            onRun={runPalette}
+            onPosition={setPalettePos}
+          />
+        )}
       </div>
-      <Footer counter={counter} hints={hints} {...(status && { status })} />
-      <Toast key={toast?.id} toast={toast} onDismiss={dismissToast} />
-      {palette && (
-        <Palette
-          host={host}
-          commands={paletteCommands}
-          settings={paletteSettings}
-          openNote={openNote}
-          initialQuery={palette.query}
-          onClose={closePalette}
-          onRun={runPalette}
-          onPosition={setPalettePos}
-        />
-      )}
-    </div>
+    </LookProvider>
   );
 }
 
 /** The footer follows the surface: only keys that work here, and the position in the current set. */
 function footerFor({
   dest,
+  tab,
+  level,
   pane,
   step,
   position,
@@ -1350,6 +1522,9 @@ function footerFor({
   palette,
 }: {
   dest: Dest;
+  tab: CompanionTab;
+  /** The Companion's level, once the stats have landed. */
+  level: number | null;
   pane: SettingsPane;
   step: number;
   position: number;
@@ -1399,6 +1574,28 @@ function footerFor({
         { keys: ["↵"], label: "Open note" },
         { keys: ["/"], label: "Filter" },
       ],
+    };
+  }
+  if (dest === "companion") {
+    const copy: Hint[] =
+      platform.os === "windows" ? [{ keys: ["C"], label: "Share" }] : [];
+    return {
+      counter: level === null ? "" : `Level ${String(level)} / 10`,
+      hints:
+        tab === "mur"
+          ? [
+              { keys: ["2"], label: "Collection" },
+              { keys: ["←→"], label: "Slot" },
+              { keys: ["↵"], label: "Wear" },
+              ...copy,
+              hintFor("go.companion", platform),
+            ]
+          : [
+              { keys: ["1"], label: "Mur" },
+              { keys: ["↑↓"], label: "Editions" },
+              ...copy,
+              hintFor("go.companion", platform),
+            ],
     };
   }
   if (empty) {

@@ -15,6 +15,8 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { CommandError } from "@neutron/contracts";
+import { COLORS } from "@neutron/ui-companion";
 import { editorOf, markdownOf, typeMarkdown } from "../editor/testing.js";
 import { dateSlot, dayHeader } from "./format.js";
 import { MainRootV2 } from "./MainRootV2.js";
@@ -58,6 +60,8 @@ afterEach(() => {
   ]) {
     document.documentElement.removeAttribute(attr);
   }
+  document.documentElement.style.removeProperty("--accent");
+  document.documentElement.style.removeProperty("--accent-ink");
 });
 
 const press = (
@@ -188,6 +192,330 @@ describe("the frame", () => {
         screen.getByRole("button", { name: /New capture/ }).textContent,
       ).toContain("Ctrl Shift K");
     });
+  });
+
+  it("the rail's Mur wears the saved look", async () => {
+    const settings = defaultSettings();
+    settings.murLook = { head: "tomatoStem" };
+    settings.prestige = 1;
+    await mount(makeShellFake([FIRST], settings));
+    await waitFor(() => {
+      const rail = document.querySelector(".shell-companion");
+      expect(rail?.querySelector('[data-item="tomatoStem"]')).toBeTruthy();
+      expect(rail?.querySelector("[data-pip]")).toBeTruthy();
+    });
+  });
+
+  it("the empty Inbox's Mur wears the saved look too", async () => {
+    const settings = defaultSettings();
+    settings.murLook = { head: "tomatoStem" };
+    settings.prestige = 1;
+    await mount(makeShellFake([], settings));
+    await waitFor(() => {
+      const empty = document.querySelector(".shell-empty");
+      expect(empty?.querySelector('[data-item="tomatoStem"]')).toBeTruthy();
+      expect(empty?.querySelector("[data-medal]")).toBeTruthy();
+    });
+  });
+
+  it("the accent follows Mur's colour", async () => {
+    const accent = () =>
+      document.documentElement.style.getPropertyValue("--accent");
+    const settings = defaultSettings();
+    settings.murLook = { color: "ocean" };
+    const fake = await mount(makeShellFake([FIRST], settings));
+    await waitFor(() => {
+      expect(accent()).toBe(COLORS["ocean"]?.body);
+    });
+    // A finish never changes it; red hands the accent back to gallery.css.
+    fake.settings = {
+      ...fake.settings,
+      rev: 8,
+      murLook: { color: "red", finish: "watermelon" },
+    };
+    fake.emitSettings(8);
+    await waitFor(() => {
+      expect(accent()).toBe("");
+    });
+  });
+
+  it("a stored Tally still draws Mur, so the accent is Mur's colour", async () => {
+    const settings = defaultSettings();
+    settings.companion = "tally";
+    settings.murLook = { color: "ocean" };
+    await mount(makeShellFake([FIRST], settings));
+    await waitFor(() => {
+      expect(document.documentElement.style.getPropertyValue("--accent")).toBe(
+        COLORS["ocean"]?.body,
+      );
+    });
+  });
+
+  it("the rail's Mur opens the Companion", async () => {
+    await mount();
+    fireEvent.click(rail("Companion"));
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Companion" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("tab", { name: "Mur" }).getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(rail("Companion").getAttribute("aria-current")).toBe("page");
+    expect(footer()).toContain("2Collection");
+  });
+
+  it("G then M opens the Companion", async () => {
+    await mount();
+    press("g");
+    press("m");
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Companion" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("tab", { name: "Mur" }).getAttribute("aria-selected"),
+    ).toBe("true");
+  });
+
+  it("the Companion's footer follows its tab, and it reopens on Mur", async () => {
+    const fake = makeShellFake([FIRST]);
+    fake.on("capture.stats", () => ({
+      lifetimeCaptures: 0,
+      notes: 18,
+      actionsDone: 0,
+    }));
+    await mount(fake);
+    fireEvent.click(rail("Companion"));
+    await waitFor(() => {
+      expect(footer()).toContain("Level 4 / 10");
+    });
+    expect(footer()).toContain("CShare");
+    press("2");
+    expect(footer()).toContain("1Mur");
+    expect(footer()).toContain("Editions");
+    fireEvent.click(rail("Inbox"));
+    fireEvent.click(rail("Companion"));
+    expect(
+      screen.getByRole("tab", { name: "Mur" }).getAttribute("aria-selected"),
+    ).toBe("true");
+  });
+});
+
+describe("what a save unlocks", () => {
+  /** A host whose point count the test moves: one point a note. */
+  function withPoints(notes: number, prestige = 0) {
+    const settings = defaultSettings();
+    settings.prestige = prestige;
+    const fake = makeShellFake([FIRST], settings);
+    const count = { notes };
+    fake.on("capture.stats", () => ({
+      lifetimeCaptures: 0,
+      notes: count.notes,
+      actionsDone: 0,
+    }));
+    const save = async (notes: number) => {
+      count.notes = notes;
+      await act(() => {
+        fake.emitNote({ noteId: FIRST.id, rev: 2, change: "updated" });
+        return Promise.resolve();
+      });
+    };
+    return { fake, save };
+  }
+  const cards = () => document.querySelectorAll(".cp-unlock");
+
+  it("a save that unlocks a reward shows the card", async () => {
+    const { fake, save } = withPoints(23);
+    await mount(fake);
+    // Points earned before this window opened get no card.
+    expect(cards()).toHaveLength(0);
+    await save(28);
+    const card = await screen.findByText("Level 5 unlocked");
+    expect(card.closest("[role=status]")?.textContent).toContain(
+      "Tomato pincushion",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Wear it" }));
+    await waitFor(() => {
+      expect(fake.of("settings.update")).toContainEqual({
+        rev: 3,
+        patch: { murLook: { head: "pincushion" } },
+      });
+    });
+    expect(cards()).toHaveLength(0);
+  });
+
+  it("Wear it writes nothing while settings haven't been read", async () => {
+    const { fake, save } = withPoints(23);
+    // The read never lands: the page has no settings.
+    fake.holdSettings();
+    await mount(fake);
+    await save(28);
+    await screen.findByText("Level 5 unlocked");
+    fireEvent.click(screen.getByRole("button", { name: "Wear it" }));
+    await act(() => Promise.resolve());
+    expect(fake.of("settings.update")).toEqual([]);
+    expect(cards()).toHaveLength(0);
+  });
+
+  it("the card's buttons leave focus somewhere, never on <body>", async () => {
+    const { fake, save } = withPoints(23);
+    await mount(fake);
+    await save(28);
+    await screen.findByText("Level 5 unlocked");
+    screen.getByRole("button", { name: "Wear it" }).focus();
+    fireEvent.click(screen.getByRole("button", { name: "Wear it" }));
+    expect(cards()).toHaveLength(0);
+    expect(document.activeElement).toBe(rail("Companion"));
+  });
+
+  it("a save that crosses two levels shows one card, for the higher, and offers the next Edition", async () => {
+    const { fake, save } = withPoints(80);
+    await mount(fake);
+    await save(100);
+    await screen.findByText("Level 10 unlocked");
+    expect(cards()).toHaveLength(1);
+    expect(screen.queryByText("Level 9 unlocked")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Not now" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Edition II…" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(cards()).toHaveLength(0);
+  });
+
+  it("95 to 100 shows Level 10 with Edition II…", async () => {
+    const { fake, save } = withPoints(95);
+    await mount(fake);
+    await save(100);
+    await screen.findByText("Level 10 unlocked");
+    expect(screen.getByRole("button", { name: "Edition II…" })).toBeTruthy();
+  });
+
+  it("the first count, and a count after a failed one, only set the baseline", async () => {
+    const fake = makeShellFake([FIRST]);
+    let fail = true;
+    fake.on("capture.stats", () => {
+      if (fail) throw new Error("no stats");
+      return { lifetimeCaptures: 0, notes: 28, actionsDone: 0 };
+    });
+    await mount(fake);
+    fireEvent.click(rail("Companion"));
+    fail = false;
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    await waitFor(() => {
+      expect(footer()).toContain("Level 5 / 10");
+    });
+    expect(cards()).toHaveLength(0);
+  });
+
+  it("Start saves one Edition, once, then closes with a toast", async () => {
+    const { fake, save } = withPoints(95);
+    await mount(fake);
+    await save(100);
+    fireEvent.click(await screen.findByRole("button", { name: "Edition II…" }));
+    const go = screen.getByRole("button", { name: "Start Edition II" });
+    fireEvent.click(go);
+    fireEvent.click(go);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(
+      fake
+        .of("settings.update")
+        .filter((r) => "prestige" in (r as { patch: object }).patch),
+    ).toEqual([{ rev: 3, patch: { prestige: 1 } }]);
+    expect(screen.getByText("Edition II. Focus Mode starts now.")).toBeTruthy();
+  });
+
+  it("Esc on a dialog opened from the card puts focus back in the app", async () => {
+    const { fake, save } = withPoints(95);
+    await mount(fake);
+    await save(100);
+    const edition = await screen.findByRole("button", { name: "Edition II…" });
+    edition.focus();
+    fireEvent.click(edition);
+    const go = screen.getByRole("button", { name: "Start Edition II" });
+    expect(document.activeElement).toBe(go);
+    fireEvent.keyDown(go, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(rail("Companion"));
+  });
+
+  it("a Start from the Collection foot leaves focus on the page", async () => {
+    const { fake } = withPoints(100);
+    await mount(fake);
+    fireEvent.click(rail("Companion"));
+    fireEvent.click(await screen.findByRole("tab", { name: /Collection/ }));
+    const foot = document.querySelector(".cp-ed-foot") as HTMLElement;
+    const opener = await within(foot).findByRole("button", {
+      name: "Start Edition II",
+    });
+    opener.focus();
+    fireEvent.click(opener);
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Start Edition II",
+      }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(document.activeElement).toBe(document.querySelector(".cp"));
+  });
+
+  it("the dialog doesn't come back by itself after points drop and rise again", async () => {
+    const { fake, save } = withPoints(95);
+    await mount(fake);
+    await save(100);
+    fireEvent.click(await screen.findByRole("button", { name: "Edition II…" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    // Ready goes away (the host moved on, or notes were deleted)...
+    await save(50);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    // ...and comes back: the card may show, the modal must not.
+    await save(100);
+    await screen.findByText("Level 10 unlocked");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("a refused Start says it in plain words, with the host's reason behind Details", async () => {
+    const { fake, save } = withPoints(95);
+    await mount(fake);
+    await save(100);
+    fireEvent.click(await screen.findByRole("button", { name: "Edition II…" }));
+    fake.failNextUpdate(
+      new CommandError({
+        class: "io_failed",
+        op: "settings.io",
+        message: "prestige never goes down (2 saved, 1 asked)",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Start Edition II" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Couldn't start Edition II.");
+    expect(alert.textContent).not.toContain("[io_failed]");
+    expect(alert.textContent.toLowerCase()).not.toContain("prestige");
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("a refused Start shows the host's message in the dialog and nothing crashes", async () => {
+    const { fake, save } = withPoints(95);
+    await mount(fake);
+    await save(100);
+    fireEvent.click(await screen.findByRole("button", { name: "Edition II…" }));
+    fake.failNextUpdate(new Error("A newer build is already on Edition III."));
+    fireEvent.click(screen.getByRole("button", { name: "Start Edition II" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(
+      "A newer build is already on Edition III.",
+    );
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    // The dialog says so; no second message behind it.
+    expect(screen.queryByText("Couldn't save that setting.")).toBeNull();
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", {
+        name: "Start Edition II",
+      }).disabled,
+    ).toBe(false);
   });
 });
 

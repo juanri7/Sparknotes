@@ -26,7 +26,9 @@ function block(selector: string): Record<string, number> {
 describe("text steps", () => {
   it.each(TEXT_STEPS)("$name matches the CSS ramp", (s) => {
     const vars = block(
-      s.attr === "m" ? ":root" : `[data-text-step="${s.attr}"]`,
+      s.attr === "m"
+        ? '[data-theme="light"]' // the last selector of the :root block
+        : `[data-text-step="${s.attr}"]`,
     );
     expect({
       body: vars["text-body"],

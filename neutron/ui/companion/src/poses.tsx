@@ -35,7 +35,7 @@ const n = (v: number): number => Math.round(v * 100) / 100;
 const ROUND = { strokeLinecap: "round", strokeLinejoin: "round" } as const;
 
 /** White eye, black pupil, one catchlight (offset and size scale with the pupil). */
-function eye(
+export function eye(
   cx: number,
   cy: number,
   r: number,
@@ -59,7 +59,7 @@ function eye(
   );
 }
 
-const line = (d: string, w: number): ReactNode => (
+export const line = (d: string, w: number): ReactNode => (
   <path
     d={d}
     fill="none"

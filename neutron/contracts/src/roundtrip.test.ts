@@ -156,8 +156,8 @@ describe("contract fixtures", () => {
     );
   });
 
-  it("the emitted JSON Schema document covers all 47 commands and 13 events", () => {
-    expect(Object.keys(doc.commands)).toHaveLength(47);
+  it("the emitted JSON Schema document covers all 48 commands and 13 events", () => {
+    expect(Object.keys(doc.commands)).toHaveLength(48);
     expect(Object.keys(doc.events)).toHaveLength(13);
     expect(doc.ipcVersion).toBe(1);
   });

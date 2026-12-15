@@ -51,8 +51,13 @@ import type {
   PlatformInfo,
   Settings,
 } from "@neutron/contracts";
-import { Mur } from "@neutron/ui-companion";
-import type { MurState } from "@neutron/ui-companion";
+import {
+  Companion,
+  LookProvider,
+  Mur,
+  applyAccent,
+} from "@neutron/ui-companion";
+import type { LookValue, MurState } from "@neutron/ui-companion";
 import {
   isReducedMotion,
   springCss,
@@ -256,6 +261,7 @@ export function CaptureRoot({ host }: { host: CaptureHost }): JSX.Element {
     undefined,
   );
   const [hotkey, setHotkey] = useState("F2");
+  const [worn, setWorn] = useState<LookValue>({ prestige: 0 });
 
   // Event handlers read these, not render-time state: keys and host events
   // arrive faster than renders.
@@ -489,6 +495,11 @@ export function CaptureRoot({ host }: { host: CaptureHost }): JSX.Element {
     void host.invoke("settings.get", {}).then(
       (settings) => {
         applyAppearance(settings);
+        applyAccent(document.documentElement, settings.murLook?.color);
+        setWorn({
+          ...(settings.murLook && { look: settings.murLook }),
+          prestige: settings.prestige ?? 0,
+        });
         const binding = settings.hotkeys.find(
           (b) => b.action === "capture.quick",
         );
@@ -746,7 +757,9 @@ export function CaptureRoot({ host }: { host: CaptureHost }): JSX.Element {
       data-reduced={reduced ? "" : undefined}
     >
       <div className="capture-body">
-        <Mur state={mur} size={Math.round(72 * geo.k)} />
+        <LookProvider value={worn}>
+          <Companion state={mur} size={Math.round(72 * geo.k)} />
+        </LookProvider>
         <textarea
           ref={fieldRef}
           className="capture-field"
@@ -874,7 +887,7 @@ export function CaptureRoot({ host }: { host: CaptureHost }): JSX.Element {
               <span className="moment-line">
                 <span className="moment-word">Saved</span>
                 <span className="moment-stop">
-                  <Mur state="happy" size={stop} />
+                  <Mur state="happy" size={stop} {...worn} />
                   <svg className="moment-ticks" viewBox="0 0 46 46">
                     <path d="M27 6.4 28.6-1.4M35.7 10.9l5.4-6M41.1 19.1l7.6-2.4" />
                   </svg>

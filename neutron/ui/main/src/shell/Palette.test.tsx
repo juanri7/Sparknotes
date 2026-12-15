@@ -197,7 +197,9 @@ describe("opening and closing", () => {
 describe("what it lists", () => {
   it("opens scoped to the open note: its commands first, each with its keycap", async () => {
     await mount();
-    await screen.findByLabelText("Note body"); // the editor offers its line
+    // "Turn line into action" is listed once the editor is up; on a busy
+    // machine that can be after the list takes focus.
+    await screen.findByLabelText("Note body");
     await open();
     expect(groupsShown()).toEqual(["Commands", "Settings"]);
     const names = labels();

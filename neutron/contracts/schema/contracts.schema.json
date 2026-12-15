@@ -2382,6 +2382,57 @@
       ],
       "title": "MainPinResponse"
     },
+    "CompanionCopyGifRequest": {
+      "type": "object",
+      "properties": {
+        "gifBase64": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pngBase64": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["gifBase64", "pngBase64"],
+      "additionalProperties": false,
+      "title": "CompanionCopyGifRequest"
+    },
+    "CompanionCopy_gifResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/Empty"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "CompanionCopy_gifResponse"
+    },
     "SettingsGetResponse": {
       "oneOf": [
         {
@@ -4030,6 +4081,14 @@
       },
       "response": {
         "$ref": "#/definitions/MainPinResponse"
+      }
+    },
+    "companion.copy_gif": {
+      "request": {
+        "$ref": "#/definitions/CompanionCopyGifRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/CompanionCopy_gifResponse"
       }
     },
     "settings.get": {

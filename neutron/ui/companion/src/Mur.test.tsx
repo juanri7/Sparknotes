@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 /**
- * Mur: every state renders, the pose swap crossfades, and reduced motion (the
- * OS setting or the in-app override) leaves only the final pose.
+ * Mur: every state renders, the pose swap crossfades, reduced motion (the
+ * OS setting or the in-app override) leaves only the final pose, and the look
+ * and medal show only where the size can carry them.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
-import { Mur, murStates } from "./index.js";
+import { COLORS, Companion, Mur, murStates } from "./index.js";
 
 afterEach(() => {
   cleanup();
@@ -113,6 +114,23 @@ describe("Mur", () => {
     expect(el.style.getPropertyValue("--mur-fade")).toBe("80ms");
   });
 
+  it('motion="full" animates even with reduced motion on and the window unfocused', () => {
+    osReduces(true);
+    windowFocused(false);
+    const { container } = render(<Mur state="idle" motion="full" />);
+    const el = mur(container);
+    expect(el.dataset.motion).toBe("full");
+    expect(el.hasAttribute("data-loops")).toBe(true);
+  });
+
+  it("keeps today's behaviour by default", () => {
+    osReduces(true);
+    windowFocused(false);
+    const { container } = render(<Mur state="idle" />);
+    expect(mur(container).dataset.motion).toBe("reduced");
+    expect(mur(container).hasAttribute("data-loops")).toBe(false);
+  });
+
   it("treats the in-app data-motion override the same, live", async () => {
     osReduces(false);
     windowFocused(true);
@@ -128,5 +146,94 @@ describe("Mur", () => {
     await waitFor(() => {
       expect(mur(container).dataset.motion).toBe("full");
     });
+  });
+
+  const items = (el: HTMLElement): string[] =>
+    [...el.querySelectorAll("[data-item]")]
+      .map((e) => e.getAttribute("data-item") ?? "")
+      .sort();
+
+  it("worn pieces show only where the size can carry them", () => {
+    const look = { head: "tomatoStem", face: "blush", bg: "crate" };
+    const at = (size: number) => {
+      const { container, unmount } = render(<Mur size={size} look={look} />);
+      const worn = items(container);
+      unmount();
+      return worn;
+    };
+    expect(at(24)).toEqual([]);
+    expect(at(40)).toEqual(["tomatoStem"]);
+    expect(at(72)).toEqual(["blush", "tomatoStem"]);
+    expect(at(190)).toEqual(["blush", "crate", "tomatoStem"]);
+  });
+
+  it("the medal shows from 72px, the pip at 40px", () => {
+    const at = (size: number, prestige: number) => {
+      const { container, unmount } = render(
+        <Mur size={size} prestige={prestige} />,
+      );
+      const medal = container.querySelector('[data-medal="2"]');
+      const got = {
+        medal: container.querySelector("[data-medal]") !== null,
+        numeral: medal?.querySelector("text")?.textContent,
+        pip: container.querySelector("[data-pip]") !== null,
+      };
+      unmount();
+      return got;
+    };
+    expect(at(72, 2)).toEqual({ medal: true, numeral: "II", pip: false });
+    expect(at(40, 2)).toEqual({ medal: false, numeral: undefined, pip: true });
+    expect(at(24, 2)).toEqual({ medal: false, numeral: undefined, pip: false });
+    for (const size of [24, 40, 72, 190]) {
+      expect(at(size, 0), String(size)).toEqual({
+        medal: false,
+        numeral: undefined,
+        pip: false,
+      });
+    }
+  });
+
+  it("a picked colour repaints the body", () => {
+    const body = (look?: { color: string }) => {
+      const { container, unmount } = render(
+        look ? <Mur look={look} /> : <Mur />,
+      );
+      const v = mur(container).style.getPropertyValue("--mur-body");
+      unmount();
+      return v;
+    };
+    expect(body({ color: "ocean" })).toBe(COLORS.ocean?.body);
+    expect(body({ color: "red" })).toBe("");
+    expect(body()).toBe("");
+  });
+
+  it("the picked mood is the resting face; reactions still play", () => {
+    const look = { mood: "surprised" };
+    const { container, rerender } = render(<Mur state="idle" look={look} />);
+    expect(mur(container).dataset.mood).toBe("surprised");
+    rerender(<Mur state="happy" look={look} />);
+    expect(mur(container).dataset.state).toBe("happy");
+    expect(mur(container).hasAttribute("data-mood")).toBe(false);
+  });
+
+  it("ids it doesn't know draw nothing", () => {
+    const look = {
+      head: "nope",
+      color: "nope",
+      mood: "nope",
+      bg: "nope",
+      eyes: "crate", // a known id in the wrong slot
+      finish: "constructor",
+    };
+    const { container } = render(<Mur state="idle" size={190} look={look} />);
+    const el = mur(container);
+    expect(items(el)).toEqual([]);
+    expect(el.style.getPropertyValue("--mur-body")).toBe("");
+    expect(el.hasAttribute("data-mood")).toBe(false);
+  });
+
+  it("stages are gone", () => {
+    const { container } = render(<Companion size={190} />);
+    expect(mur(container).hasAttribute("data-stage")).toBe(false);
   });
 });

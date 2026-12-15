@@ -10,8 +10,12 @@
  *
  * `size` is the px box the art is drawn in (viewBox -26 -34 172 172), so the
  * sticker itself is about 70% of it: DESIGN.md's Mur sizes (rail 40, capture 72,
- * period 46, ...) are boxes. `stage` (1-4: Sticker, Foil edge, Layered, Holo)
- * draws the evolution; pass it only where it is legible (190px and up).
+ * period 46, ...) are boxes. `look` is what Mur wears and `prestige` the
+ * Editions finished (the medal); each piece shows only where the size can carry
+ * it (`tierOf`: colour and mood from the tray, finish, head, eyes and a pip
+ * from the rail, face, neck, back, prop and the medal from the capture window,
+ * background and effects from 190px). An id the catalog doesn't know draws
+ * nothing. Layer order and placement follow `murSVG` in docs/companion/art/mur-art.js.
  * Peek is cut off at the sticker's base, 86% down the box: put that line on the
  * panel's top edge and Mur rises from behind it.
  *
@@ -21,7 +25,8 @@
  * - One-shots on entering a state: peek rises from the ledge, happy squashes
  *   and hops, celebrate hops three times under confetti, concerned shakes.
  * - Loops, only while the window is visible and focused: idle breathes and
- *   blinks, reading scans, sleepy blows a bubble. Zero idle animation otherwise.
+ *   blinks (the restless mood fidgets instead of breathing), reading scans,
+ *   sleepy blows a bubble, the star trail twinkles. Zero idle animation otherwise.
  * - Reduced motion (OS setting or `data-motion="reduced"` on <html>): the final
  *   pose, swapped with an 80 ms fade. No springs, no one-shots, no loops.
  *
@@ -29,7 +34,7 @@
  * never returns to idle by itself.
  */
 import { useEffect, useId, useState } from "react";
-import type { CSSProperties, JSX } from "react";
+import type { CSSProperties, JSX, ReactNode } from "react";
 import {
   springCss,
   useReducedMotion,
@@ -40,22 +45,33 @@ import {
   motionReducedMs,
   motionSprings,
 } from "@neutron/ui-tokens";
+import { COLORS, FINISHES, tone } from "./art/colors.js";
+import { ITEMS, tierOf, type DrawKit } from "./art/items.js";
+import { Medal, Pip } from "./art/medal.js";
+import { MOODS } from "./art/moods.js";
 import { confetti, murStates, poses } from "./poses.js";
 import type { MurState, Pose } from "./poses.js";
+import { rewardFor, type Look, type Slot } from "./progress.js";
 import "./mur.css";
 
 export { murStates };
 export type { MurState };
 
-export type CompanionStage = 1 | 2 | 3 | 4;
-
 export interface MurProps {
   state?: MurState;
   /** px of the square box Mur is drawn in. */
   size?: number;
-  /** Evolution stage (1-4); stage art only shows where it is legible. */
-  stage?: CompanionStage;
+  /** What Mur wears, by slot. */
+  look?: Look;
+  /** Editions finished: the medal's numeral (0: no medal). */
+  prestige?: number;
+  /** "full" animates whatever the OS, the app or the window focus say (the GIF painter's hidden Murs). */
+  motion?: "auto" | "full";
 }
+
+/** The entry for a saved id, or nothing (unknown ids, and never Object's own keys). */
+const known = <T,>(rec: Record<string, T>, id: string | undefined) =>
+  id !== undefined && Object.hasOwn(rec, id) ? rec[id] : undefined;
 
 const FADE_MS = 130;
 /** The outgoing pose stays under the new one until the body spring has landed. */
@@ -74,15 +90,16 @@ const R = 54;
 const RAD = Math.PI / 180;
 const r2 = (v: number): number => Math.round(v * 100) / 100;
 
-/** The sticker: disc, white die-cut edge, gloss and the peel, cut at `curl` degrees. */
+/** The sticker: disc, white die-cut edge, a finish's marks, gloss and the peel, cut at `curl` degrees. */
 function Sticker({
   pose,
   fade,
-  stage,
+  marks,
 }: {
   pose: Pose;
   fade: boolean;
-  stage: CompanionStage;
+  /** Painted inside the disc, so they peel with the flap. */
+  marks: ReactNode;
 }): JSX.Element {
   const id = useId().replace(/\W/g, "");
   const from = (45 - pose.curl / 2) * RAD;
@@ -133,11 +150,6 @@ function Sticker({
         <clipPath id={`${id}d`}>
           <path d={`${rim}Z`} />
         </clipPath>
-        <linearGradient id={`${id}m`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#F6F6F6" />
-          <stop offset=".5" stopColor="#9C9C9C" />
-          <stop offset="1" stopColor="#EDEDED" />
-        </linearGradient>
         <clipPath id={`${id}e`}>
           <rect
             x="-200"
@@ -148,28 +160,6 @@ function Sticker({
           />
         </clipPath>
       </defs>
-      {stage >= 3 && (
-        // Layered: a black sticker underneath, offset up and left.
-        <>
-          <circle
-            cx="50"
-            cy="54"
-            r="54"
-            className="mur-fill-edge mur-stroke-edge"
-            strokeWidth="12"
-          />
-          <circle cx="50" cy="54" r="53" fill="#0A0A0A" />
-          <circle
-            cx="50"
-            cy="54"
-            r="49"
-            fill="none"
-            stroke="#fff"
-            strokeOpacity=".35"
-            strokeWidth="1"
-          />
-        </>
-      )}
       <path d={`${rim}Z`} className="mur-shadow" transform="translate(1.5 3)" />
       <path d={`${rim}Z`} className="mur-fill-edge" />
       <g clipPath={url("e")}>
@@ -180,20 +170,8 @@ function Sticker({
           strokeWidth="12"
         />
       </g>
-      {stage >= 2 && (
-        // Foil edge: a silver hairline round the die-cut edge.
-        <g clipPath={url("e")}>
-          <circle
-            cx="60"
-            cy="60"
-            r="61.6"
-            fill="none"
-            stroke={url("m")}
-            strokeWidth="1.5"
-          />
-        </g>
-      )}
       <path d={`${rim}Z`} fill={url("b")} />
+      {marks && <g clipPath={url("d")}>{marks}</g>}
       <g clipPath={url("d")}>
         <rect x="-10" y="-10" width="140" height="140" fill={url("g")} />
       </g>
@@ -227,13 +205,51 @@ const PIVOT = 31.4; // (base y - centre y) / 172, in %
 const place = ({ y, r, sx, sy }: Pose): string =>
   `translateY(${String(y)}%) rotate(${String(r)}deg) translateY(${String(PIVOT)}%) scale(${String(sx)}, ${String(sy)}) translateY(${String(-PIVOT)}%)`;
 
+/** One more drawing stacked in the art's coordinates; nothing when it has nothing to draw. */
+const layer = (parts: ReactNode[]): ReactNode =>
+  parts.some(Boolean) && (
+    <svg viewBox="-26 -34 172 172" focusable="false" className="mur-layer">
+      {parts}
+    </svg>
+  );
+
+/** The white die-cut outline `kit.cut` draws round head pieces (murSVG's `k` filter). */
+const dieCut = (id: string): JSX.Element => (
+  <defs key="defs">
+    <filter
+      id={`${id}k`}
+      filterUnits="userSpaceOnUse"
+      x="-40"
+      y="-50"
+      width="220"
+      height="220"
+    >
+      <feMorphology
+        in="SourceAlpha"
+        operator="dilate"
+        radius="2.2"
+        result="d"
+      />
+      <feFlood floodColor="#fff" />
+      <feComposite in2="d" operator="in" result="w" />
+      <feMerge>
+        <feMergeNode in="w" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+);
+
 export function Mur({
   state = "idle",
   size = 40,
-  stage = 1,
+  look = {},
+  prestige = 0,
+  motion = "auto",
 }: MurProps): JSX.Element {
-  const reduced = useReducedMotion();
-  const active = useWindowActive();
+  const reduced = useReducedMotion() && motion !== "full";
+  const active = useWindowActive() || motion === "full";
+  const id = useId();
   const [shown, setShown] = useState<{ cur: MurState; prev: MurState | null }>({
     cur: state,
     prev: null,
@@ -254,43 +270,107 @@ export function Mur({
     };
   }, [cur, prev, reduced]);
 
+  const tier = tierOf(size);
+  const kit: DrawKit = {
+    id,
+    small: tier === 2,
+    cut: (n) => <g filter={`url(#${id}k)`}>{n}</g>,
+    color: look.color ?? "red",
+  };
+  /** The piece worn in `slot`, from tier `from` up. An id the catalog doesn't put in that slot draws nothing. */
+  const worn = (slot: Slot, from: number): ReactNode => {
+    const item = look[slot];
+    const draw =
+      tier >= from && item !== undefined && rewardFor(slot, item)
+        ? ITEMS[item]
+        : undefined;
+    return (
+      draw && (
+        <g key={slot} data-item={item}>
+          {draw(kit)}
+        </g>
+      )
+    );
+  };
+  const finish = tier >= 2 ? known(FINISHES, look.finish) : undefined;
+  // Red is today's palette, light and dark: only another colour paints over it.
+  const paint = finish
+    ? tone(finish.base)
+    : look.color === "red"
+      ? undefined
+      : known(COLORS, look.color);
+  const rest = known(MOODS, look.mood);
+  const mood = cur === "idle" ? rest : undefined;
+  const poseOf = (s: MurState): Pose =>
+    s === "idle" && rest ? rest.pose : poses[s];
+  const marks = finish && <g data-item={look.finish}>{finish.marks(kit)}</g>;
+
   const style = {
     width: size,
     height: size,
     ...SPRINGS,
     "--mur-fade": `${String(reduced ? motionReducedMs : FADE_MS)}ms`,
+    ...(paint && {
+      "--mur-body-hi": paint.hi,
+      "--mur-body": paint.body,
+      "--mur-body-lo": paint.lo,
+    }),
   } as CSSProperties;
+
+  // murSVG's order: background; back, sticker, face, eyes, finish top, head,
+  // neck, medal (these tilt and hop with Mur); then prop and effects, unrotated.
+  const front = [
+    worn("face", 3),
+    worn("eyes", 2),
+    finish?.top && <g key="top">{kit.cut(finish.top(kit))}</g>,
+    worn("head", 2),
+    worn("neck", 3),
+    prestige >= 1 && tier === 2 && (
+      <g key="pip" data-pip={prestige}>
+        <Pip n={prestige} />
+      </g>
+    ),
+    prestige >= 1 && tier >= 3 && (
+      <g key="medal" data-medal={prestige} transform="translate(-2 -2)">
+        <Medal n={prestige} id={id} />
+      </g>
+    ),
+  ];
 
   return (
     <span
       aria-hidden="true"
-      className="mur"
+      className={mood?.cls ? `mur ${mood.cls}` : "mur"}
       style={style}
       data-state={cur}
-      data-stage={stage}
+      data-mood={mood ? look.mood : undefined}
       data-motion={reduced ? "reduced" : "full"}
       data-loops={active && !reduced ? "" : undefined}
       data-ledge={cur === "peek" || prev === "peek" ? "" : undefined}
     >
+      {layer([worn("bg", 4)])}
       <span className="mur-rise">
-        <span className="mur-body" style={{ transform: place(poses[cur]) }}>
+        <span className="mur-body" style={{ transform: place(poseOf(cur)) }}>
           <span className="mur-act">
+            {layer([worn("back", 3)])}
             {prev !== null && (
               <Sticker
                 key={prev}
-                pose={poses[prev]}
+                pose={poseOf(prev)}
                 fade={false}
-                stage={stage}
+                marks={marks}
               />
             )}
             <Sticker
               key={cur}
-              pose={poses[cur]}
+              pose={poseOf(cur)}
               fade={prev !== null}
-              stage={stage}
+              marks={marks}
             />
+            {front.some(Boolean) && layer([dieCut(id), ...front])}
           </span>
         </span>
+        {layer([worn("prop", 3), worn("fx", 4)])}
         {cur === "celebrate" && (
           <svg
             viewBox="-26 -34 172 172"

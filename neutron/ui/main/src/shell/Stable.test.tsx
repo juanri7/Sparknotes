@@ -72,18 +72,21 @@ async function openSettings(pane: string) {
 }
 
 describe("stable: the left rail", () => {
-  it("offers exactly Inbox, Actions and Settings", async () => {
+  it("offers exactly Mur's Companion, Inbox, Actions and Settings", async () => {
     await mount();
     const buttons = within(nav()).getAllByRole("button");
-    expect(buttons).toHaveLength(3);
-    expect(within(nav()).getByRole("button", { name: "Inbox" })).toBe(
+    expect(buttons).toHaveLength(4);
+    expect(within(nav()).getByRole("button", { name: "Companion" })).toBe(
       buttons[0],
     );
-    expect(within(nav()).getByRole("button", { name: "Actions" })).toBe(
+    expect(within(nav()).getByRole("button", { name: "Inbox" })).toBe(
       buttons[1],
     );
-    expect(within(nav()).getByRole("button", { name: "Settings" })).toBe(
+    expect(within(nav()).getByRole("button", { name: "Actions" })).toBe(
       buttons[2],
+    );
+    expect(within(nav()).getByRole("button", { name: "Settings" })).toBe(
+      buttons[3],
     );
   });
 });
@@ -143,15 +146,28 @@ describe("stable: Settings", () => {
     await mount(fake);
     await openSettings("Companion");
     const panel = screen.getByRole("tabpanel");
-    await within(panel).findByText(/CAPTURES/);
+    await within(panel).findByText(/POINTS/);
     expect(within(panel).queryByRole("radiogroup")).toBeNull();
     expect(within(panel).queryByRole("radio")).toBeNull();
-    expect(within(panel).queryByRole("button")).toBeNull();
+    expect(
+      within(panel)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Open the Companion page"]);
     expect(panel.textContent).not.toMatch(/tally|change companion|switch/i);
     expect(document.querySelector(".mur")).toBeTruthy();
     expect(document.querySelector(".tally")).toBeNull();
     // A companion and its skin go together: Mur wears Gallery.
     expect(document.documentElement.dataset.skin).toBe("gallery");
+
+    // The Companion page has no switch and never names Tally either.
+    fireEvent.click(
+      within(panel).getByRole("button", { name: "Open the Companion page" }),
+    );
+    await screen.findByRole("heading", { level: 1, name: "Companion" });
+    expect(document.body.textContent).not.toMatch(/tally/i);
+    fireEvent.click(screen.getByRole("tab", { name: /Collection/ }));
+    expect(document.body.textContent).not.toMatch(/tally/i);
   });
 });
 

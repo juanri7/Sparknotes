@@ -48,13 +48,14 @@ describe("keycap text", () => {
 });
 
 describe("rail", () => {
-  it("has the two destinations and Settings, with one current", () => {
+  it("has Mur's Companion, the two destinations and Settings, with one current", () => {
     const go = vi.fn();
     render(<Rail active="actions" onGo={go} />);
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(
       Array.from(nav.querySelectorAll("button")).map((b) => b.textContent),
-    ).toEqual(["Inbox", "Actions", "Settings"]);
+    ).toEqual(["", "Inbox", "Actions", "Settings"]);
+    expect(screen.getByRole("button", { name: "Companion" })).toBeTruthy();
     expect(
       Array.from(nav.querySelectorAll("[aria-current]")).map(
         (b) => b.textContent,
@@ -62,6 +63,8 @@ describe("rail", () => {
     ).toEqual(["Actions"]);
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(go).toHaveBeenCalledWith("settings");
+    fireEvent.click(screen.getByRole("button", { name: "Companion" }));
+    expect(go).toHaveBeenCalledWith("companion");
   });
 });
 

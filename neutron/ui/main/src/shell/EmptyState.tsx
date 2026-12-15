@@ -3,7 +3,7 @@
  * Mur at 190px, the headline, the actual bound hotkey and the key loop. It
  * takes the place of the list and the reader.
  */
-import { Mur } from "@neutron/ui-companion";
+import { Companion } from "@neutron/ui-companion";
 import { murSizes } from "@neutron/ui-tokens";
 import { Keycap } from "./chrome.js";
 
@@ -17,7 +17,7 @@ export function EmptyState({
 }): React.JSX.Element {
   return (
     <div className="shell-empty">
-      <Mur size={murSizes.emptyState} />
+      <Companion size={murSizes.emptyState} />
       <h2 className="shell-empty-title">Nothing here yet.</h2>
       <p className="shell-empty-line">
         Press <kbd className="shell-keycap">{hotkey}</kbd> anywhere. Your first

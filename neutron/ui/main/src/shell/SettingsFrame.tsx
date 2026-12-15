@@ -44,6 +44,7 @@ export const SettingsFrame = memo(function SettingsFrame({
   update,
   flushEditor,
   onReplayOnboarding,
+  onOpenCompanion,
   onNoteRestored,
   onNotePurged,
   hotkeyStatus,
@@ -62,6 +63,8 @@ export const SettingsFrame = memo(function SettingsFrame({
   flushEditor: () => Promise<void>;
   /** Settings -> General: walk through first run again. */
   onReplayOnboarding?: () => void;
+  /** Settings -> Companion: go to the Companion page. */
+  onOpenCompanion: () => void;
   /** Notify the shell when a deleted note is restored from Recently Deleted. */
   onNoteRestored?: (id: string) => void;
   /** Notify the shell when a deleted note is purged (or `null` when trash is emptied). */
@@ -138,7 +141,13 @@ export const SettingsFrame = memo(function SettingsFrame({
         {pane === "colors" && (
           <ColorsPane names={settings?.colorNames} update={update} />
         )}
-        {pane === "companion" && <CompanionPane host={host} />}
+        {pane === "companion" && (
+          <CompanionPane
+            host={host}
+            prestige={settings?.prestige ?? 0}
+            onOpen={onOpenCompanion}
+          />
+        )}
         {pane === "shortcuts" && (
           <HotkeySettings
             host={host}

@@ -97,6 +97,23 @@
   height: var(--layout-header-h);
 }
 
+/* Mur's slot is the door to the Companion page. */
+.shell-rail-mur {
+  display: flex;
+  justify-content: center;
+  width: var(--layout-rail-item);
+  height: var(--layout-rail-item);
+  padding: 4px 0 0;
+  background: none;
+  border: 0;
+}
+.shell-rail-mur > span {
+  display: flex;
+}
+.shell-rail-mur[aria-current="page"] {
+  background: var(--ink-on-dark);
+}
+
 .shell-rail-item {
   flex: none;
   display: flex;
