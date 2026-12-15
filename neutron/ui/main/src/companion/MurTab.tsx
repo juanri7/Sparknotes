@@ -42,7 +42,7 @@ export function MurTab({
   update: (patch: SettingsPatch) => Promise<void> | void;
   /** The Next button: open the Collection. */
   onCollection: () => void;
-  /** Opens the Share preview. Absent where there's no clipboard path yet (macOS): no button. */
+  /** Opens the Share preview. Absent until settings load: no button. */
   onShare?: (() => void) | undefined;
   /** Hovering or focusing Share starts the card, so the preview is ready sooner. */
   onSharePrepare?: (() => void) | undefined;

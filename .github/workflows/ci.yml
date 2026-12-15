@@ -5,6 +5,10 @@ on:
     branches: [main, stable]
   pull_request:
     branches: [main, stable]
+  # A Mac test build of any branch, started by hand:
+  #   gh workflow run ci.yml --ref <branch>
+  # It runs macOS only and uploads the .dmg (ad-hoc signed, like a release).
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -19,8 +23,9 @@ jobs:
       fail-fast: false
       # The private lab runs Windows only: private repos spend GitHub Free's
       # Actions allowance, and macOS minutes cost ~10x. The public repo
-      # (Sparknotes) is free and runs both. See docs/RELEASES.md.
-      matrix: ${{ fromJSON(github.repository == 'juanri7/Sparknotes' && '{"include":[{"os":"macos-15","target":"aarch64-apple-darwin"},{"os":"windows-latest","target":"x86_64-pc-windows-msvc"}]}' || '{"include":[{"os":"windows-latest","target":"x86_64-pc-windows-msvc"}]}') }}
+      # (Sparknotes) is free and runs both. See docs/RELEASES.md. A manual
+      # run is the Mac test build, so it runs macOS alone.
+      matrix: ${{ fromJSON(github.repository == 'juanri7/Sparknotes' && '{"include":[{"os":"macos-15","target":"aarch64-apple-darwin"},{"os":"windows-latest","target":"x86_64-pc-windows-msvc"}]}' || github.event_name == 'workflow_dispatch' && '{"include":[{"os":"macos-15","target":"aarch64-apple-darwin"}]}' || '{"include":[{"os":"windows-latest","target":"x86_64-pc-windows-msvc"}]}') }}
 
     defaults:
       run:
@@ -59,7 +64,9 @@ jobs:
       - name: Install JS deps
         run: pnpm install --frozen-lockfile
 
+      # The JS gates are the same on every OS; the PR's Windows run has them.
       - name: Quality gates
+        if: github.event_name != 'workflow_dispatch'
         run: pnpm check
         env:
           CAPTURE_JS_BUDGET_KB: 100
@@ -99,11 +106,11 @@ jobs:
         env:
           CAPTURE_JS_BUDGET_KB: 100
 
-      # The installer builds only on pushes to main (about 5 of a PR run's
-      # 16 minutes); PRs still run every gate above, and release.yml builds
-      # the signed one.
+      # The installer builds only on pushes to main and Mac test builds (about
+      # 5 of a PR run's 16 minutes); PRs still run every gate above, and
+      # release.yml builds the signed one.
       - name: Build Tauri app (unsigned)
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         uses: tauri-apps/tauri-action@v0
         with:
           projectPath: neutron/host/tauri
@@ -114,7 +121,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
 
       - name: Upload artifact
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: spark-${{ matrix.os }}-${{ matrix.target }}

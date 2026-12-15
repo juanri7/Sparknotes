@@ -276,6 +276,24 @@ describe("the frame", () => {
     ).toBe("true");
   });
 
+  it("a Mac offers Share too: the button and its C hint", async () => {
+    const fake = makeShellFake([FIRST]);
+    fake.host = {
+      ...fake.host,
+      platform: {
+        ...fake.host.platform,
+        os: "macos",
+        modGlyphs: { mod: "⌘", alt: "⌥", shift: "⇧" },
+      },
+    };
+    await mount(fake);
+    fireEvent.click(rail("Companion"));
+    await waitFor(() => {
+      expect(footer()).toContain("CShare");
+    });
+    expect(screen.getByRole("button", { name: /Share/ })).toBeTruthy();
+  });
+
   it("the Companion's footer follows its tab, and it reopens on Mur", async () => {
     const fake = makeShellFake([FIRST]);
     fake.on("capture.stats", () => ({

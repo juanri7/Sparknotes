@@ -597,7 +597,7 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
     [],
   );
 
-  // Share copies a card of the saved look (never the wardrobe's try-on). Windows only for now.
+  // Share copies a card of the saved look (never the wardrobe's try-on).
   const share = {
     onCopied: () => {
       showToast("GIF copied. Paste it into Slack, Discord, Teams or an email.");
@@ -1390,7 +1390,7 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
           setEditionOpen(true);
         }}
         counts={companionCounts}
-        share={platform.os === "windows" && settings ? share : undefined}
+        share={settings ? share : undefined}
       />
     );
   }
@@ -1577,8 +1577,6 @@ function footerFor({
     };
   }
   if (dest === "companion") {
-    const copy: Hint[] =
-      platform.os === "windows" ? [{ keys: ["C"], label: "Share" }] : [];
     return {
       counter: level === null ? "" : `Level ${String(level)} / 10`,
       hints:
@@ -1587,13 +1585,13 @@ function footerFor({
               { keys: ["2"], label: "Collection" },
               { keys: ["←→"], label: "Slot" },
               { keys: ["↵"], label: "Wear" },
-              ...copy,
+              { keys: ["C"], label: "Share" },
               hintFor("go.companion", platform),
             ]
           : [
               { keys: ["1"], label: "Mur" },
               { keys: ["↑↓"], label: "Editions" },
-              ...copy,
+              { keys: ["C"], label: "Share" },
               hintFor("go.companion", platform),
             ],
     };

@@ -224,7 +224,7 @@ fn main_pin(args: Value) -> Value {
 }
 
 /// `companion.copy_gif`: the GIF as a file plus a PNG still, on the clipboard.
-/// Windows only for now; other systems answer `io_failed`.
+/// Windows and macOS; other systems answer `io_failed`.
 #[tauri::command]
 fn companion_copy_gif(window: tauri::WebviewWindow, args: Value) -> Value {
     match dispatcher::parse_envelope::<neutron::contracts_gen::CompanionCopyGifRequest>(

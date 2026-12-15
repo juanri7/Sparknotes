@@ -47,7 +47,7 @@ export function CompanionView({
   /** The Start button on the Collection tab: open the next Edition's dialog. */
   onStartEdition: () => void;
   counts: CompanionCounts;
-  /** What a share says when it lands. Absent where there's no clipboard path yet (macOS): no button, no `C`. */
+  /** What a share says when it lands. Absent until settings load: no button, no `C`. */
   share?: { onCopied: () => void } | undefined;
 }): React.JSX.Element {
   const prestige = settings?.prestige ?? 0;

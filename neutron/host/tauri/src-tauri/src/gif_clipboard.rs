@@ -1,9 +1,10 @@
 //! `companion.copy_gif`: put Mur's GIF on the clipboard.
 //!
-//! Two formats go on together: `CF_HDROP` (a file, so chat apps and Explorer
-//! paste the animation) and `PNG` (a still, for apps that only take images).
-//! The GIF is written to `<temp>/Spark/Mur.gif`; one stable name, overwritten
-//! each time. Windows only for now.
+//! The GIF goes on as a file, so chat apps, Explorer and Finder paste the
+//! animation, with a PNG still beside it for apps that only take images.
+//! Windows uses `CF_HDROP` and `PNG`; macOS puts one pasteboard item with the
+//! file URL, the GIF's bytes and the PNG. The GIF is written to
+//! `<temp>/Spark/Mur.gif`; one stable name, overwritten each time.
 
 use std::path::{Path, PathBuf};
 
@@ -38,13 +39,13 @@ pub fn write_gif(dir: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
     Ok(path)
 }
 
-/// Decode both fields and write the GIF; returns its path, its byte count and
+/// Decode both fields and write the GIF; returns its path, the GIF bytes and
 /// the PNG bytes. Nothing is written unless both fields decode.
 fn prepare(
     dir: &Path,
     gif_base64: &str,
     png_base64: &str,
-) -> Result<(PathBuf, usize, Vec<u8>), NeutronError> {
+) -> Result<(PathBuf, Vec<u8>, Vec<u8>), NeutronError> {
     let decode = |what: &str, s: &str| {
         STANDARD
             .decode(s)
@@ -54,16 +55,17 @@ fn prepare(
     let png = decode("PNG", png_base64)?;
     let path = write_gif(dir, &gif)
         .map_err(|e| io_failed(OP, format!("Could not save the GIF to copy it: {e}")))?;
-    Ok((path, gif.len(), png))
+    Ok((path, gif, png))
 }
 
 /// Copy the GIF (as a file) and the PNG (as an image) to the clipboard.
-/// `owner` is the invoking window's HWND: `SetClipboardData` fails when the
-/// clipboard has no owner window.
+/// `owner` is the invoking window's HWND on Windows, where `SetClipboardData`
+/// fails when the clipboard has no owner window; macOS ignores it.
 pub fn copy_gif(owner: isize, gif_base64: &str, png_base64: &str) -> Result<(), NeutronError> {
-    let (path, gif_bytes, png) = prepare(&std::env::temp_dir(), gif_base64, png_base64)
+    let (path, gif, png) = prepare(&std::env::temp_dir(), gif_base64, png_base64)
         .inspect_err(|e| tracing::warn!(event = "companion.gif_copy_failed", error = ?e))?;
-    match set_clipboard(owner, &drop_files_bytes(&path), &png) {
+    let gif_bytes = gif.len();
+    match set_clipboard(owner, &path, &gif, &png) {
         Ok(()) => {
             tracing::info!(
                 event = "companion.gif_copied",
@@ -86,13 +88,54 @@ pub fn copy_gif(owner: isize, gif_base64: &str, png_base64: &str) -> Result<(), 
     }
 }
 
-#[cfg(not(windows))]
-fn set_clipboard(_owner: isize, _drop: &[u8], _png: &[u8]) -> Result<(), String> {
-    Err("Copy GIF works on Windows for now.".to_string())
+#[cfg(not(any(windows, target_os = "macos")))]
+fn set_clipboard(_owner: isize, _path: &Path, _gif: &[u8], _png: &[u8]) -> Result<(), String> {
+    Err("Copy GIF works on Windows and macOS.".to_string())
 }
 
+/// One pasteboard item, richest type first: the file (Finder, Slack, Discord
+/// and Mail attach the animated GIF), the GIF's bytes (apps that paste image
+/// data), then the PNG still (apps that take neither).
+#[cfg(target_os = "macos")]
+fn set_clipboard(_owner: isize, path: &Path, gif: &[u8], png: &[u8]) -> Result<(), String> {
+    use objc2_app_kit::{
+        NSPasteboard, NSPasteboardItem, NSPasteboardTypeFileURL, NSPasteboardTypePNG,
+        NSPasteboardWriting,
+    };
+    use tauri_nspanel::objc2::rc::Retained;
+    use tauri_nspanel::objc2::runtime::ProtocolObject;
+    use tauri_nspanel::objc2_foundation::{NSArray, NSData, NSString, NSURL};
+    const FAILED: &str = "Could not put the GIF on the clipboard.";
+
+    let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()))
+        .absoluteString()
+        .ok_or(FAILED)?;
+    // SAFETY: AppKit's pasteboard type constants, valid for the process' life.
+    let (file_url, png_type) = unsafe { (NSPasteboardTypeFileURL, NSPasteboardTypePNG) };
+    let item = NSPasteboardItem::new();
+    let filled = item.setString_forType(&url, file_url)
+        && item.setData_forType(&NSData::with_bytes(gif), &NSString::from_str(GIF_UTI))
+        && item.setData_forType(&NSData::with_bytes(png), png_type);
+    if !filled {
+        return Err(FAILED.to_string());
+    }
+    let item: Retained<ProtocolObject<dyn NSPasteboardWriting>> =
+        ProtocolObject::from_retained(item);
+    let pasteboard = NSPasteboard::generalPasteboard();
+    pasteboard.clearContents();
+    if pasteboard.writeObjects(&NSArray::from_retained_slice(&[item])) {
+        Ok(())
+    } else {
+        Err(FAILED.to_string())
+    }
+}
+
+/// The GIF's type on the macOS pasteboard.
+#[cfg(target_os = "macos")]
+const GIF_UTI: &str = "com.compuserve.gif";
+
 #[cfg(windows)]
-fn set_clipboard(owner: isize, drop: &[u8], png: &[u8]) -> Result<(), String> {
+fn set_clipboard(owner: isize, path: &Path, _gif: &[u8], png: &[u8]) -> Result<(), String> {
     use std::time::Duration;
     use windows_sys::Win32::System::DataExchange::{
         CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW,
@@ -123,7 +166,7 @@ fn set_clipboard(owner: isize, drop: &[u8], png: &[u8]) -> Result<(), String> {
         if EmptyClipboard() == 0 {
             Err("Could not clear the clipboard.".to_string())
         } else {
-            put(u32::from(CF_HDROP), drop).and_then(|()| put(png_format, png))
+            put(u32::from(CF_HDROP), &drop_files_bytes(path)).and_then(|()| put(png_format, png))
         }
     };
     unsafe { CloseClipboard() };
@@ -224,10 +267,38 @@ mod tests {
     fn prepare_returns_the_path_and_png_bytes() {
         let dir = unique_dir("ok");
         std::fs::create_dir_all(&dir).unwrap();
-        let (path, gif_bytes, png) = prepare(&dir, &b64(b"GIF89a"), &b64(b"\x89PNG")).unwrap();
-        assert_eq!(gif_bytes, 6);
+        let (path, gif, png) = prepare(&dir, &b64(b"GIF89a"), &b64(b"\x89PNG")).unwrap();
+        assert_eq!(gif, b"GIF89a");
         assert_eq!(std::fs::read(path).unwrap(), b"GIF89a");
         assert_eq!(png, b"\x89PNG");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Runs on the macOS CI runner. It overwrites the clipboard, as Share does.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_pasteboard_holds_the_file_the_gif_and_the_png() {
+        use objc2_app_kit::{NSPasteboard, NSPasteboardTypeFileURL, NSPasteboardTypePNG};
+        use tauri_nspanel::objc2_foundation::NSString;
+
+        let dir = unique_dir("mac");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = write_gif(&dir, b"GIF89a").unwrap();
+        set_clipboard(0, &path, b"GIF89a", b"\x89PNG").unwrap();
+
+        let pasteboard = NSPasteboard::generalPasteboard();
+        let (file_url, png_type) = unsafe { (NSPasteboardTypeFileURL, NSPasteboardTypePNG) };
+        let url = pasteboard.stringForType(file_url).unwrap().to_string();
+        assert!(url.starts_with("file://"), "{url}");
+        assert!(url.ends_with("/Spark/Mur.gif"), "{url}");
+        let gif = pasteboard
+            .dataForType(&NSString::from_str(GIF_UTI))
+            .unwrap();
+        assert_eq!(gif.to_vec(), b"GIF89a");
+        assert_eq!(
+            pasteboard.dataForType(png_type).unwrap().to_vec(),
+            b"\x89PNG"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
