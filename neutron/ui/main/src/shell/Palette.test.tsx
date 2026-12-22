@@ -226,7 +226,7 @@ describe("what it lists", () => {
         .find((r) => r.textContent.startsWith("Delete note"))
         ?.getAttribute("aria-keyshortcuts"),
     ).toBe("Control+Backspace");
-    expect(keys("Turn line into action")).toEqual([]);
+    expect(keys("Turn line into action")).toEqual(["Ctrl ↵"]);
   });
 
   it("leaves a note's commands out when no note is open", async () => {
@@ -578,13 +578,6 @@ describe("running a row", () => {
     await open();
     type("turn line");
     press("Enter");
-    const pop = await screen.findByRole("dialog", { name: "Turn into action" });
-    const field = within(pop).getByRole<HTMLInputElement>("textbox", {
-      name: "Action",
-    });
-    expect(field.value).toBe("gamma body");
-    expect(document.activeElement).toBe(field);
-    press("Enter");
     await screen.findByText("Added to Actions.");
     expect(fake.of("actions.create")).toEqual([
       { noteId: THIRD.id, text: "gamma body" },
@@ -594,6 +587,40 @@ describe("running a row", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Actions" }),
     ).toBeTruthy();
+  });
+
+  it("lists Remove action on an action's line, Clear actions while one is open, Find actions once only removed ones are left", async () => {
+    const acts = note(4, "Fourth", "Call Bob\nplain line", {
+      meta: {
+        actions: [{ id: "a1", text: "Call Bob", done: false, order: 0 }],
+      },
+    });
+    const fake = await mount(makeShellFake([acts], defaultSettings()));
+    const body = await screen.findByLabelText("Note body");
+    const at = (text: number) => {
+      act(() => {
+        editorOf(body).commands.setTextSelection(text);
+      });
+    };
+    at(3);
+    await open();
+    expect(labels()).toContain("Remove action");
+    expect(labels()).toContain("Clear actions");
+    expect(labels()).not.toContain("Find actions");
+    type("remove action");
+    press("Enter");
+    await waitFor(() => {
+      expect(fake.of("actions.remove")).toEqual([
+        { noteId: acts.id, actionId: "a1", removed: true },
+      ]);
+    });
+    await screen.findByText("Removed");
+    // On a plain line, with the only action removed, only Find is left.
+    at(12);
+    await open();
+    expect(labels()).not.toContain("Remove action");
+    expect(labels()).not.toContain("Clear actions");
+    expect(labels()).toContain("Find actions");
   });
 
   it("Close window asks the entry to close it", async () => {

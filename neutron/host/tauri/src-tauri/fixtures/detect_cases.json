@@ -1,0 +1,818 @@
+[
+  {
+    "line": "FCE Finish client deck",
+    "set": "juan",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Finish the pricing slide by Thursday",
+    "set": "juan",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Leadership wants the summary up front",
+    "set": "juan",
+    "label": "a",
+    "expect": false
+  },
+  {
+    "line": "Yash to send updated numbers",
+    "set": "juan",
+    "label": "a",
+    "expect": false
+  },
+  {
+    "line": "Waiting on Yash for the final numbers",
+    "set": "juan",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Nudge legal on Friday if nothing comes back",
+    "set": "juan",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Should call mom this weekend",
+    "set": "juan",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "- [x] Expense report",
+    "set": "juan",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "- [ ] Review Priya's PR",
+    "set": "juan",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Boil salted water",
+    "set": "juan",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "milk",
+    "set": "juan",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Dune Part Two",
+    "set": "juan",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Gym 6pm",
+    "set": "juan",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Morning: deep work on Beacon",
+    "set": "juan",
+    "label": "a",
+    "expect": false
+  },
+  {
+    "line": "FCE review with leadership",
+    "set": "juan",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Complete training",
+    "set": "juan",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Why is the build slow on CI?",
+    "set": "juan",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Kickoff went well and the client seemed relaxed about the scope, and we agreed that I would draft the proposal by next Tuesday so they can review it before the board meets",
+    "set": "juan",
+    "label": "a",
+    "expect": false
+  },
+  {
+    "line": "Early bird ends Jan 10",
+    "set": "juan",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Register for DevWorld before Jan 10",
+    "set": "juan",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Ask Sarah for restaurant tips",
+    "set": "juan",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Raise the comp conversation next month",
+    "set": "juan",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Plumber quoted $150",
+    "set": "juan",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Llamar al dentista el lunes",
+    "set": "juan",
+    "label": "a",
+    "expect": false
+  },
+  {
+    "line": "Could charge for the pro plan",
+    "set": "juan",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Send the deck to FCE leaders and await feedback",
+    "set": "juan",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Try a weekly review on Fridays",
+    "set": "juan",
+    "label": "n",
+    "expect": true
+  },
+  {
+    "line": "Priya's birthday is March 3",
+    "set": "juan",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Sarah - pottery class",
+    "set": "juan",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Follow up with NRC about pricing next week",
+    "set": "juan",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Attendees: Yash, Priya, me",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Deck is 80% there, pricing slide still rough",
+    "set": "notes",
+    "label": "e",
+    "expect": false
+  },
+  {
+    "line": "Book a room for the leadership review",
+    "set": "notes",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Next sync moved to Monday",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Snap a photo of the plant, app guesses the species",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Watering schedule adapts to the weather",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Competitors feel cluttered",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "eggs",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "sourdough",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "coffee beans",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Shallow work expands to fill the day",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Schedule every minute, then adjust",
+    "set": "notes",
+    "label": "n",
+    "expect": true
+  },
+  {
+    "line": "Boredom is a skill to practice",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Chapter 3 was the strongest",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Flights look cheapest mid-April",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Book flights to Lisbon",
+    "set": "notes",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Hotel options: Alfama guesthouse, the one near Rossio",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Renew passport before March",
+    "set": "notes",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "He wants more visibility on HLT",
+    "set": "notes",
+    "label": "a",
+    "expect": false
+  },
+  {
+    "line": "Promo cycle opens in February",
+    "set": "notes",
+    "label": "n",
+    "expect": true
+  },
+  {
+    "line": "Share the HLT roadmap with him next week",
+    "set": "notes",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Good meeting overall",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Slept badly, felt slow all morning",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Long walk helped",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Grateful for the quiet afternoon",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Offline mode",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Bulk export to CSV",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Dark mode",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Ask David about the API rate limits",
+    "set": "notes",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Users keep asking for templates",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Wifi: Casa-5G / pass sunflower42",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Landlord: Mr. Alvarez 555-0134",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Recycling goes out Tuesdays",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Building code 4471",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "- [ ] Finish client deck",
+    "set": "notes",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "- [ ] Send invites for the offsite",
+    "set": "notes",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Login fails on Safari when third-party cookies are blocked",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Only on the staging domain",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "File a ticket for the Safari login bug",
+    "set": "notes",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Repro steps in the screenshot below",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Fry garlic in olive oil, low heat",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Add chili flakes and the pasta water",
+    "set": "notes",
+    "label": "n",
+    "expect": true
+  },
+  {
+    "line": "Toss with parmesan and serve",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Ship small, ship often",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "The best code is no code",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Make it work, make it right, make it fast",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "La reunión con Yash fue buena",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Pagar la tarjeta antes del 20",
+    "set": "notes",
+    "label": "a",
+    "expect": false
+  },
+  {
+    "line": "Hi Priya, thanks for the update on Meridian",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "The timeline works for us",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Let me know if you need anything else",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Best, J",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Mon 5k 28:30",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Wed intervals 6x400",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Sat long run 12k, knee felt fine",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Dad - new reading lamp",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Order Dad's lamp before the 18th",
+    "set": "notes",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Strong on databases, weaker on testing",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Explained the outage story well",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Send feedback to the recruiter by EOD",
+    "set": "notes",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Lean hire",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Lifetimes tie references to scopes",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Box is for heap allocation, Rc for shared ownership",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Try the borrow checker exercises tomorrow",
+    "set": "notes",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Kitchen tap is leaking again",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Fix the leaking tap",
+    "set": "notes",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Pay the electricity bill by the 15th",
+    "set": "notes",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "FCE Apply Yash feedback to deck",
+    "set": "notes",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "FCE Send out invites",
+    "set": "notes",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Guest grew to 10k users with no ads",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Weekly changelog posts did most of the work",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Pricing page rewrite doubled conversions",
+    "set": "notes",
+    "label": "n",
+    "expect": true
+  },
+  {
+    "line": "Cache misses on the Rust deps?",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Profile the CI build this week",
+    "set": "notes",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "DevWorld, Mar 3-5 in Austin",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Beacon team might send two people",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Their CTO prefers async updates over calls",
+    "set": "notes",
+    "label": "e",
+    "expect": false
+  },
+  {
+    "line": "Rent 1450",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Groceries ~400",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Subscriptions 62",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Savings 500",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Legal is reviewing the NRC contract",
+    "set": "notes",
+    "label": "a",
+    "expect": false
+  },
+  {
+    "line": "Call the bank about the card",
+    "set": "notes",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "The Bear season 3",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "That documentary Priya mentioned",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "They're happy with onboarding",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Pricing feels high for the smaller teams",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Renewal is in Q2",
+    "set": "notes",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Deck updates?",
+    "set": "verbless",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Context wiki one pager for X person",
+    "set": "verbless",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Video for FDE",
+    "set": "verbless",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Background one pager for X and Y person",
+    "set": "verbless",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Skills for survey synthesis",
+    "set": "verbless",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Video promo or other promo materials",
+    "set": "verbless",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "End-to-end journey plus assets developed",
+    "set": "verbless",
+    "label": "a",
+    "expect": true
+  },
+  {
+    "line": "Landing page experience may be already done?",
+    "set": "verbless",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "sourdough bread",
+    "set": "quiet:groceries",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "two lemons",
+    "set": "quiet:groceries",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "olive oil",
+    "set": "quiet:groceries",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Budget is flat for Q3",
+    "set": "quiet:meeting facts",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Priya owns the pricing page copy now",
+    "set": "quiet:meeting facts",
+    "label": "n",
+    "expect": true
+  },
+  {
+    "line": "Two cups of flour",
+    "set": "quiet:recipe",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Bake 25 minutes at 180C",
+    "set": "quiet:recipe",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Let it rest overnight",
+    "set": "quiet:recipe",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Thinking in Systems",
+    "set": "quiet:reading list",
+    "label": "n",
+    "expect": false
+  },
+  {
+    "line": "Atomic Habits by James Clear",
+    "set": "quiet:reading list",
+    "label": "n",
+    "expect": false
+  }
+]

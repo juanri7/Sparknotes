@@ -46,6 +46,7 @@ function mount(
     status?: Status;
     applyResult?: { applied: boolean; deferredReason?: string };
     autostart?: boolean;
+    sounds?: boolean;
   } = {},
 ) {
   const fake = makeShellFake([]);
@@ -74,7 +75,11 @@ function mount(
   render(
     <GeneralPane
       host={fake.host}
-      settings={fake.settings}
+      settings={
+        opts.sounds === undefined
+          ? fake.settings
+          : { ...fake.settings, sounds: opts.sounds }
+      }
       appearance={resolveAppearance(fake.settings)}
       update={update}
       flushEditor={flushEditor}
@@ -151,6 +156,28 @@ describe("Motion", () => {
     ).toBe("true");
     fireEvent.click(screen.getByRole("radio", { name: "Reduced" }));
     expect(update).toHaveBeenCalledWith({ motion: "reduced" });
+  });
+});
+
+describe("Sounds", () => {
+  it("on by default, and the switch writes sounds", () => {
+    const { update } = mount();
+    const sw = screen.getByRole("switch", { name: "Sounds" });
+    expect(sw.getAttribute("aria-checked")).toBe("true");
+    expect(
+      screen.getByText("A click and a chime when you check off an action."),
+    ).toBeTruthy();
+    fireEvent.click(sw);
+    expect(update).toHaveBeenCalledWith({ sounds: false });
+  });
+
+  it("with sounds off, the switch is off", () => {
+    mount({ sounds: false });
+    expect(
+      screen
+        .getByRole("switch", { name: "Sounds" })
+        .getAttribute("aria-checked"),
+    ).toBe("false");
   });
 });
 

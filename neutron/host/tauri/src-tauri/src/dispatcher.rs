@@ -28,7 +28,9 @@ use tauri::Manager;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::attachments::{build_rel_path, decode_and_validate_base64, NEUTRON_ASSET_SCHEME};
-use crate::contracts_gen::ActionsCreateRequest;
+use crate::contracts_gen::{
+    ActionsCreateRequest, ActionsRemoveRequest, ActionsResetRequest, ActionsResetValue,
+};
 use crate::contracts_gen::{
     ActionsReorderRequest, ActionsReorderRequestDirection, ActionsSetDueRequest,
     ActionsToggleRequest, Appearance, AppearanceSkin, AttachmentDeleteRequest,
@@ -178,6 +180,12 @@ pub enum HostCommand {
     /// Wave 2 E: line to action. Appends a manual action to the note's
     /// meta["actions"] (the body is never touched); bumps the note rev.
     ActionsCreate(ActionsCreateRequest),
+    /// Hide an action (or bring it back, for Undo). The item stays in the
+    /// note's meta with `removed` set; bumps the note rev.
+    ActionsRemove(ActionsRemoveRequest),
+    /// Forget a note's open actions and removals and find them again, or put
+    /// a snapshot back (Undo). Answers the snapshot it replaced; bumps the rev.
+    ActionsReset(ActionsResetRequest),
     /// Task 21: export all notes + app data in the documented open format.
     ExportRun(ExportRunRequest),
 }
@@ -287,6 +295,19 @@ fn try_note_changed(
     Ok(("note.changed".to_string(), payload))
 }
 
+/// Keep `meta.actions` in step with a body that is about to be saved over
+/// `prev` (None for a new note).
+fn reconcile_actions(
+    meta: &mut serde_json::Map<String, Value>,
+    body: &str,
+    prev: Option<&str>,
+    now_iso: &str,
+) {
+    let today = crate::actions::local_date(now_iso, &chrono::Local).to_string();
+    let (_, done_at) = crate::actions::utc_date_and_timestamp(now_iso);
+    crate::actions::reconcile(meta, body, prev, &today, &done_at);
+}
+
 /// Apply one command to the host state.
 ///
 /// Returns the wire `NeutronResult` value plus any `*.changed` events to
@@ -305,13 +326,15 @@ pub async fn apply(
     match cmd {
         HostCommand::NoteCreate(req) => {
             let id = ulid::Ulid::new().to_string();
+            let mut meta = serde_json::Map::new();
+            reconcile_actions(&mut meta, &req.body, None, now_iso);
             let record = NoteRecord {
                 id: id.clone(),
                 rev: 1,
                 title: req.title.unwrap_or_default(),
                 body: req.body,
                 tags: req.tags,
-                meta: serde_json::Map::new(),
+                meta,
                 created_at: now_iso.to_string(),
                 updated_at: now_iso.to_string(),
                 legacy_id: None,
@@ -387,6 +410,7 @@ pub async fn apply(
                     bytes,
                 ));
             }
+            reconcile_actions(&mut meta, &body, None, now_iso);
             let record = NoteRecord {
                 id: id.clone(),
                 rev: 1,
@@ -555,7 +579,8 @@ pub async fn apply(
                 note.title = title;
             }
             if let Some(body) = req.body {
-                note.body = body;
+                let prev = std::mem::replace(&mut note.body, body);
+                reconcile_actions(&mut note.meta, &note.body, Some(&prev), now_iso);
             }
             // The wire `tags` is a plain array (no Option): an empty array
             // is indistinguishable from "not sent", so empty means no
@@ -1131,14 +1156,21 @@ pub async fn apply(
         ),
         HostCommand::ActionsToggle(req) => {
             let (_today, done_at) = crate::actions::utc_date_and_timestamp(now_iso);
-            edit_action(state.repo.as_ref(), &req.note_id, now_iso, |items| {
-                crate::actions::toggle_in(items, &req.action_id, req.done, &done_at)
+            edit_action(state.repo.as_ref(), &req.note_id, now_iso, |items, body| {
+                let updated = crate::actions::toggle_in(items, &req.action_id, req.done, &done_at)?;
+                // A checkbox line follows the action, so the note shows it too.
+                if let Some(ticked) =
+                    crate::body_lines::set_checkbox(body, updated.first_line(), req.done)
+                {
+                    *body = ticked;
+                }
+                Ok(updated)
             })
             .await
         }
         HostCommand::ActionsReorder(req) => {
             let up = req.direction == ActionsReorderRequestDirection::Up;
-            edit_action(state.repo.as_ref(), &req.note_id, now_iso, |items| {
+            edit_action(state.repo.as_ref(), &req.note_id, now_iso, |items, _| {
                 crate::actions::reorder_in(items, &req.action_id, up)
             })
             .await
@@ -1148,10 +1180,58 @@ pub async fn apply(
             if let Err(msg) = crate::actions::check_due(due) {
                 return (err_value(io_failed("actions.set_due", msg)), vec![]);
             }
-            edit_action(state.repo.as_ref(), &req.note_id, now_iso, |items| {
+            edit_action(state.repo.as_ref(), &req.note_id, now_iso, |items, _| {
                 crate::actions::set_due_in(items, &req.action_id, due)
             })
             .await
+        }
+        HostCommand::ActionsRemove(req) => {
+            edit_action(state.repo.as_ref(), &req.note_id, now_iso, |items, _| {
+                crate::actions::remove_in(items, &req.action_id, req.removed)
+            })
+            .await
+        }
+        HostCommand::ActionsReset(req) => {
+            let id_str = req.note_id.as_str().to_string();
+            let mut note = match state.repo.load(&id_str).await {
+                NeutronResult::OkResult {
+                    value: Some(note), ..
+                } => note,
+                NeutronResult::OkResult { value: None, .. } => {
+                    return (not_found("note", &id_str), vec![])
+                }
+                err => return (result_value(err), vec![]),
+            };
+            let snapshot = match &req.restore {
+                Some(text) => crate::actions::restore(&mut note.meta, text),
+                None if req.clear == Some(true) => Ok(crate::actions::clear(&mut note.meta)),
+                None => {
+                    let today = crate::actions::local_date(now_iso, &chrono::Local).to_string();
+                    let (_, done_at) = crate::actions::utc_date_and_timestamp(now_iso);
+                    Ok(crate::actions::reset(
+                        &mut note.meta,
+                        &note.body,
+                        &today,
+                        &done_at,
+                    ))
+                }
+            };
+            let snapshot = match snapshot {
+                Ok(snapshot) => snapshot,
+                Err(msg) => return (err_value(io_failed("actions.reset", msg)), vec![]),
+            };
+            note.rev += 1;
+            note.updated_at = now_iso.to_string();
+            match state.repo.save(note).await {
+                NeutronResult::OkResult { value: saved, .. } => {
+                    match try_note_changed(&saved.id, saved.rev, NoteChangedPayloadChange::Updated)
+                    {
+                        Ok(event) => (ok_value(ActionsResetValue { snapshot }), vec![event]),
+                        Err(e) => (err_value(e), vec![]),
+                    }
+                }
+                err => (result_value(err), vec![]),
+            }
         }
         HostCommand::ActionsCreate(req) => {
             let id_str = req.note_id.as_str().to_string();
@@ -1164,9 +1244,11 @@ pub async fn apply(
                 }
                 err => return (result_value(err), vec![]),
             };
+            let lines: Vec<String> = req.lines.iter().map(|l| l.to_string()).collect();
             let (new_id, appended) = match crate::actions::append_manual(
                 &mut note.meta,
                 &req.text,
+                (!lines.is_empty()).then_some(lines.as_slice()),
                 req.due.as_ref().map(|d| d.as_str()),
                 &crate::actions::local_date(now_iso, &chrono::Local).to_string(),
             ) {
@@ -1278,15 +1360,16 @@ async fn actions_list_from(repo: &dyn crate::ports::NoteRepo, now_iso: &str) -> 
     }
 }
 
-/// `actions.toggle` / `reorder` / `set_due`: apply `edit` to the note's
-/// items, save with the rev bumped and `updated_at` now, and answer the
-/// edited item plus a `note.changed`.
+/// `actions.toggle` / `reorder` / `set_due` / `remove`: apply `edit` to the note's
+/// items (and body, which only toggle changes), save with the rev bumped and
+/// `updated_at` now, and answer the edited item plus a `note.changed`.
 async fn edit_action(
     repo: &dyn crate::ports::NoteRepo,
     note_id: &str,
     now_iso: &str,
     edit: impl FnOnce(
         &mut [crate::actions::ParsedAction],
+        &mut String,
     ) -> Result<crate::actions::ParsedAction, String>,
 ) -> (Value, Vec<PendingEvent>) {
     let mut note = match repo.load(note_id).await {
@@ -1297,7 +1380,7 @@ async fn edit_action(
         err => return (result_value(err), vec![]),
     };
     let mut items = crate::actions::parse_meta_actions(&note.meta);
-    let updated = match edit(&mut items) {
+    let updated = match edit(&mut items, &mut note.body) {
         Ok(it) => it,
         Err(msg) => return (not_found("action", &msg), vec![]),
     };
@@ -1373,6 +1456,9 @@ fn apply_settings_patch(settings: &mut Settings, patch: SettingsPatch) {
     }
     if let Some(motion) = patch.motion {
         settings.motion = Some(motion);
+    }
+    if let Some(on) = patch.sounds {
+        settings.sounds = Some(on);
     }
     if let Some(id) = patch.default_provider_id {
         if let Ok(parsed) = String::from(id).parse() {
@@ -2367,6 +2453,33 @@ pub async fn actions_create(app: tauri::AppHandle, args: Value) -> Value {
         Ok(req) => {
             dispatcher_of(&app)
                 .dispatch(HostCommand::ActionsCreate(req))
+                .await
+        }
+        Err(e) => e,
+    }
+}
+
+/// `actions.reset` — forget a note's open actions and removals and find them
+/// again, or put a snapshot back (Undo).
+#[tauri::command]
+pub async fn actions_reset(app: tauri::AppHandle, args: Value) -> Value {
+    match parse_envelope::<ActionsResetRequest>("actions.reset", args) {
+        Ok(req) => {
+            dispatcher_of(&app)
+                .dispatch(HostCommand::ActionsReset(req))
+                .await
+        }
+        Err(e) => e,
+    }
+}
+
+/// `actions.remove` — hide an action, or bring it back (Undo).
+#[tauri::command]
+pub async fn actions_remove(app: tauri::AppHandle, args: Value) -> Value {
+    match parse_envelope::<ActionsRemoveRequest>("actions.remove", args) {
+        Ok(req) => {
+            dispatcher_of(&app)
+                .dispatch(HostCommand::ActionsRemove(req))
                 .await
         }
         Err(e) => e,
@@ -3555,6 +3668,17 @@ mod tests {
     /// other names survive, and an empty name is kept (the UI shows the
     /// color's own name for it).
     #[tokio::test]
+    async fn sounds_patch_sets_it_and_absent_keeps_it() {
+        let mut s = state();
+        let off = patch_via_wire(&mut s, serde_json::json!({ "sounds": false })).await;
+        assert_eq!(settings_of(&off).get("sounds"), Some(&Value::Bool(false)));
+        let other = patch_via_wire(&mut s, serde_json::json!({ "motion": "reduced" })).await;
+        assert_eq!(settings_of(&other).get("sounds"), Some(&Value::Bool(false)));
+        let on = patch_via_wire(&mut s, serde_json::json!({ "sounds": true })).await;
+        assert_eq!(settings_of(&on).get("sounds"), Some(&Value::Bool(true)));
+    }
+
+    #[tokio::test]
     async fn color_names_patch_merges_name_by_name() {
         let mut s = state();
         let first = patch_via_wire(
@@ -3870,8 +3994,289 @@ mod tests {
         HostCommand::ActionsCreate(ActionsCreateRequest {
             note_id: note_id.parse().expect("valid ulid"),
             text: text.parse().expect("non-empty text"),
+            lines: Vec::new(),
             due: due.map(|d| d.parse().expect("date-shaped")),
         })
+    }
+
+    async fn saved_note(s: &mut HostState, id: &str) -> NoteRecord {
+        ok(s.repo.load(id).await).expect("note loads")
+    }
+
+    #[tokio::test]
+    async fn note_create_finds_actions() {
+        let mut s = state();
+        let id = create_note(&mut s, "- Video for FDE").await;
+        let saved = saved_note(&mut s, &id).await;
+        assert_eq!(saved.meta["actions"][0]["source"], "auto");
+        assert_eq!(saved.meta["actions"][0]["text"], "Video for FDE");
+    }
+
+    async fn toggle_first_action(s: &mut HostState, id: &str, done: bool) {
+        let saved = saved_note(s, id).await;
+        let action_id = saved.meta["actions"][0]["id"].as_str().expect("an id");
+        let (value, _) = apply(
+            s,
+            HostCommand::ActionsToggle(ActionsToggleRequest {
+                note_id: ulid_of(id),
+                action_id: action_id.parse().expect("valid action id"),
+                done,
+            }),
+            NOW,
+        )
+        .await;
+        assert_eq!(value["ok"], true, "{value}");
+    }
+
+    #[tokio::test]
+    async fn toggling_a_checkbox_action_ticks_its_line() {
+        let mut s = state();
+        let id = create_note(&mut s, "- [ ] Send invoice\r\n- [ ] Book a room\r\n").await;
+        toggle_first_action(&mut s, &id, true).await;
+        let saved = saved_note(&mut s, &id).await;
+        assert_eq!(saved.body, "- [x] Send invoice\r\n- [ ] Book a room\r\n");
+        assert_eq!(saved.rev, 2);
+        toggle_first_action(&mut s, &id, false).await;
+        let saved = saved_note(&mut s, &id).await;
+        assert_eq!(saved.body, "- [ ] Send invoice\r\n- [ ] Book a room\r\n");
+    }
+
+    async fn update_body(s: &mut HostState, id: &str, rev: i64, body: &str) {
+        let (value, _) = apply(
+            s,
+            HostCommand::NoteUpdate(NoteUpdateRequest {
+                id: ulid_of(id),
+                rev,
+                title: None,
+                body: Some(body.into()),
+                tags: vec![],
+            }),
+            NOW,
+        )
+        .await;
+        assert_eq!(value["ok"], true, "{value}");
+    }
+
+    #[tokio::test]
+    async fn a_save_reopens_a_done_action_only_when_its_box_was_unticked() {
+        let mut s = state();
+        let id = create_note(&mut s, "- [ ] Send invoice").await;
+        toggle_first_action(&mut s, &id, true).await;
+        // The editor was dirty and saves the box it had, unticked.
+        update_body(&mut s, &id, 2, "- [ ] Send invoice").await;
+        let saved = saved_note(&mut s, &id).await;
+        assert_eq!(saved.meta["actions"][0]["done"], false);
+        // An action finished before boxes followed it: its box stayed open.
+        let old = note_with_actions(
+            &mut s,
+            serde_json::json!([{"id": "a1", "text": "Call Bob", "done": true,
+                "doneAt": NOW, "order": 0, "source": "manual"}]),
+        )
+        .await;
+        let mut record = saved_note(&mut s, &old).await;
+        record.body = "- [ ] Call Bob".to_string();
+        ok(s.repo.save(record).await);
+        update_body(&mut s, &old, 1, "- [ ] Call Bob\n- Book the room").await;
+        let saved = saved_note(&mut s, &old).await;
+        assert_eq!(saved.meta["actions"][0]["done"], true);
+    }
+
+    #[tokio::test]
+    async fn toggling_a_plain_line_action_leaves_the_body() {
+        let mut s = state();
+        let id = create_note(&mut s, "- Video for FDE").await;
+        toggle_first_action(&mut s, &id, true).await;
+        let saved = saved_note(&mut s, &id).await;
+        assert_eq!(saved.body, "- Video for FDE");
+    }
+
+    #[tokio::test]
+    async fn capture_save_finds_actions() {
+        let mut s = state();
+        let (value, _) = apply(
+            &mut s,
+            HostCommand::CaptureSave(capture_req("- Video for FDE", &[], None, None)),
+            NOW,
+        )
+        .await;
+        let id = value["value"]["note"]["id"].as_str().expect("note id");
+        let saved = saved_note(&mut s, id).await;
+        assert_eq!(saved.meta["actions"][0]["source"], "auto");
+    }
+
+    #[tokio::test]
+    async fn note_update_with_a_body_reconciles() {
+        let mut s = state();
+        let id = create_note(&mut s, "- Video for FDE").await;
+        let (value, _) = apply(
+            &mut s,
+            HostCommand::NoteUpdate(NoteUpdateRequest {
+                id: ulid_of(&id),
+                rev: 1,
+                title: None,
+                body: Some("- Video for FDE\n- Book a room".into()),
+                tags: vec![],
+            }),
+            NOW,
+        )
+        .await;
+        assert_eq!(value["ok"], true, "{value}");
+        let saved = saved_note(&mut s, &id).await;
+        let items = saved.meta["actions"].as_array().expect("an array");
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[1]["text"], "Book a room");
+        assert_eq!(items[1]["source"], "auto");
+    }
+
+    #[tokio::test]
+    async fn note_update_without_a_body_leaves_actions() {
+        let mut s = state();
+        // The body ("Call Bob\n- Book the room") does not hold this action's line.
+        let id = note_with_actions(
+            &mut s,
+            serde_json::json!([
+                {"id": "a1", "text": "Video for FDE", "done": false, "order": 0, "source": "auto"}
+            ]),
+        )
+        .await;
+        let (value, _) = apply(
+            &mut s,
+            HostCommand::NoteUpdate(NoteUpdateRequest {
+                id: ulid_of(&id),
+                rev: 1,
+                title: Some("Renamed".into()),
+                body: None,
+                tags: vec![],
+            }),
+            NOW,
+        )
+        .await;
+        assert_eq!(value["ok"], true, "{value}");
+        let saved = saved_note(&mut s, &id).await;
+        assert_eq!(saved.title, "Renamed");
+        assert_eq!(saved.meta["actions"].as_array().map(Vec::len), Some(1));
+        assert_eq!(saved.meta["actions"][0]["id"], "a1");
+    }
+
+    #[tokio::test]
+    async fn actions_remove_hides_and_undo_restores() {
+        let mut s = state();
+        let note_id = note_with_actions(
+            &mut s,
+            serde_json::json!([{"id": "a1", "text": "Call Bob", "done": false, "order": 0}]),
+        )
+        .await;
+        let remove = |removed: bool| {
+            HostCommand::ActionsRemove(ActionsRemoveRequest {
+                note_id: note_id.parse().expect("valid ulid"),
+                action_id: "a1".parse().expect("valid action id"),
+                removed,
+            })
+        };
+        async fn listed(s: &mut HostState) -> bool {
+            let (value, _) = apply(s, HostCommand::ActionsList, NOW).await;
+            run_value(&value)["groups"].to_string().contains("Call Bob")
+        }
+        assert!(listed(&mut s).await);
+
+        let (value, events) = apply(&mut s, remove(true), NOW).await;
+        assert_eq!(run_value(&value)["text"], "Call Bob");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].0, "note.changed");
+        assert!(!listed(&mut s).await);
+        let saved = saved_note(&mut s, &note_id).await;
+        assert_eq!(saved.rev, 2);
+        assert_eq!(saved.meta["actions"][0]["removed"], true);
+
+        let (value, events) = apply(&mut s, remove(false), NOW).await;
+        assert_eq!(run_value(&value)["text"], "Call Bob");
+        assert_eq!(events[0].0, "note.changed");
+        assert!(listed(&mut s).await);
+    }
+
+    #[tokio::test]
+    async fn actions_reset_then_restore_round_trips() {
+        let mut s = state();
+        let original = serde_json::json!([
+            {"id": "m1", "text": "Ping Yash", "done": false, "order": 0, "source": "manual"},
+            {"id": "r1", "text": "Book the room", "done": false, "order": 1,
+             "source": "auto", "removed": true},
+            {"id": "d1", "text": "Send invoice", "done": true, "doneAt": NOW,
+             "order": 2, "source": "manual"}
+        ]);
+        let note_id = note_with_actions(&mut s, original.clone()).await;
+        let reset = |restore: Option<String>| {
+            HostCommand::ActionsReset(ActionsResetRequest {
+                note_id: note_id.parse().expect("valid ulid"),
+                restore,
+                clear: None,
+            })
+        };
+
+        let (value, events) = apply(&mut s, reset(None), NOW).await;
+        let snapshot = run_value(&value)["snapshot"]
+            .as_str()
+            .expect("a snapshot")
+            .to_string();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].0, "note.changed");
+        let saved = saved_note(&mut s, &note_id).await;
+        assert_eq!(saved.rev, 2);
+        let texts: Vec<_> = saved.meta["actions"]
+            .as_array()
+            .expect("an array")
+            .iter()
+            .map(|a| a["text"].as_str().expect("text").to_string())
+            .collect();
+        assert_eq!(texts, ["Send invoice", "Call Bob", "Book the room"]);
+        assert_ne!(saved.meta["actions"], original);
+
+        let (value, events) = apply(&mut s, reset(Some(snapshot)), NOW).await;
+        assert_eq!(value["ok"], true, "{value}");
+        assert_eq!(events[0].0, "note.changed");
+        let saved = saved_note(&mut s, &note_id).await;
+        assert_eq!(saved.rev, 3);
+        assert_eq!(saved.meta["actions"], original);
+
+        let (value, events) = apply(&mut s, reset(Some("{}".into())), NOW).await;
+        assert_eq!(value["ok"], false, "{value}");
+        assert!(events.is_empty());
+        assert_eq!(saved_note(&mut s, &note_id).await.rev, 3);
+    }
+
+    #[tokio::test]
+    async fn actions_reset_clear_writes_and_undoes() {
+        let mut s = state();
+        let original = serde_json::json!([
+            {"id": "m1", "text": "Ping Yash", "done": false, "order": 0, "source": "manual"},
+            {"id": "d1", "text": "Send invoice", "done": true, "doneAt": NOW,
+             "order": 1, "source": "manual"}
+        ]);
+        let note_id = note_with_actions(&mut s, original.clone()).await;
+        let req = |clear: Option<bool>, restore: Option<String>| {
+            HostCommand::ActionsReset(ActionsResetRequest {
+                note_id: note_id.parse().expect("valid ulid"),
+                restore,
+                clear,
+            })
+        };
+
+        let (value, events) = apply(&mut s, req(Some(true), None), NOW).await;
+        let snapshot = run_value(&value)["snapshot"]
+            .as_str()
+            .expect("a snapshot")
+            .to_string();
+        assert_eq!(events[0].0, "note.changed");
+        let saved = saved_note(&mut s, &note_id).await;
+        assert_eq!(saved.rev, 2);
+        assert_eq!(saved.meta["actions"][0]["removed"], true);
+        assert!(saved.meta["actions"][1].get("removed").is_none());
+
+        let (_, events) = apply(&mut s, req(None, Some(snapshot)), NOW).await;
+        assert_eq!(events[0].0, "note.changed");
+        let saved = saved_note(&mut s, &note_id).await;
+        assert_eq!(saved.rev, 3);
+        assert_eq!(saved.meta["actions"], original);
     }
 
     #[tokio::test]
@@ -3942,6 +4347,32 @@ mod tests {
         let saved = ok(s.repo.load(&note_id).await).expect("note loads");
         assert_eq!(saved.rev, 2);
         assert_eq!(saved.meta["actions"].as_array().map(Vec::len), Some(2));
+    }
+
+    #[tokio::test]
+    async fn actions_create_with_lines_returns_lines() {
+        let mut s = state();
+        let note_id = note_with_actions(
+            &mut s,
+            serde_json::json!([{"id": "a1", "text": "intro", "done": false, "order": 0}]),
+        )
+        .await;
+        let HostCommand::ActionsCreate(mut req) = create_req(&note_id, "Create deck", None) else {
+            unreachable!()
+        };
+        req.lines = ["Create deck:", "intro", "approach"]
+            .map(|l| l.parse().expect("non-empty line"))
+            .to_vec();
+
+        let (value, events) = apply(&mut s, HostCommand::ActionsCreate(req), NOW).await;
+
+        let item = run_value(&value);
+        assert_eq!(item["lines"].as_array().map(Vec::len), Some(3), "{item}");
+        assert_eq!(events.len(), 1);
+        let saved = ok(s.repo.load(&note_id).await).expect("note loads");
+        let arr = saved.meta["actions"].as_array().expect("an array");
+        assert_eq!(arr.len(), 1, "intro folded in");
+        assert_eq!(arr[0]["id"], item["id"]);
     }
 
     #[tokio::test]

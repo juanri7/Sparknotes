@@ -29,16 +29,36 @@ const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "short" });
 /** "Mon", "Tue", … */
 export const weekday = (d: Date): string => WEEKDAY.format(d);
 
-/** Today, Tomorrow, and Next week (the coming Monday, never today). */
-export function dueChips(now = new Date()): { label: string; due: string }[] {
-  return [
-    { label: "Today", due: localDay(now) },
-    { label: "Tomorrow", due: localDay(plusDays(now, 1)) },
-    {
-      label: "Next week",
-      due: localDay(plusDays(now, (8 - now.getDay()) % 7 || 7)),
-    },
+/** The next Monday, never today, as the host reads "next week". */
+const nextWeek = (now: Date): Date =>
+  plusDays(now, 7 - ((now.getDay() + 6) % 7));
+
+const MONTH_DAY = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+});
+
+/**
+ * Snooze until: Today (unless it is due today), Tomorrow, In 3 days and Next
+ * week (the next Monday), each with its date as a hint, "Wed, Dec 9".
+ */
+export function snoozeChips(
+  due: string | undefined,
+  now = new Date(),
+): { label: string; due: string; hint: string }[] {
+  const days: [string, Date][] = [
+    ["Today", now],
+    ["Tomorrow", plusDays(now, 1)],
+    ["In 3 days", plusDays(now, 3)],
+    ["Next week", nextWeek(now)],
   ];
+  return days
+    .map(([label, d]) => ({
+      label,
+      due: localDay(d),
+      hint: `${weekday(d)}, ${MONTH_DAY.format(d)}`,
+    }))
+    .filter((c) => !(c.label === "Today" && c.due === due));
 }
 
 /** Today, Tomorrow, Yesterday, 3d late, a weekday this week, else Dec 21. */

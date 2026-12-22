@@ -2414,6 +2414,14 @@ mod tests {
     }
 
     #[test]
+    fn removing_a_done_action_bumps_nothing() {
+        let old = note_with_actions("n1", &[("a1", true)]);
+        let mut new = old.clone();
+        new.meta["actions"][0]["removed"] = serde_json::json!(true);
+        assert_eq!(counter_bumps(Some(&old), &new), (0, 0));
+    }
+
+    #[test]
     fn counter_bumps_skips_malformed_actions() {
         let mut bad = note_with("n1", "", "text");
         bad.meta

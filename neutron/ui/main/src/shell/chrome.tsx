@@ -339,24 +339,16 @@ export interface ToastState {
   id: number;
   text: string;
   action?: { label: string; run: () => void };
-  /**
-   * Stays until dismissed (an Undo). Defaults to true when there is an
-   * action; a toast whose action is only a shortcut (Review) can leave on
-   * the 6 s timer.
-   */
-  sticky?: boolean;
 }
 
-/** Does this toast wait to be dismissed? */
-export const isSticky = (t: ToastState | null): boolean =>
-  t !== null && (t.sticky ?? t.action !== undefined);
-
 export const TOAST_MS = 6000;
+/** A message with a button gets longer to reach it. */
+export const TOAST_ACTION_MS = 8000;
 
 /**
- * One at a time, bottom centre. It leaves after 6 s unless it carries an
- * action (then it stays until dismissed), and hovering or focusing it pauses
- * the timer. Announced politely; it never takes focus.
+ * One at a time, bottom centre. It leaves after 6 s, or 8 s when it carries an
+ * action, and hovering or focusing it pauses the timer. Announced politely; it
+ * never takes focus.
  */
 export function Toast({
   toast,
@@ -368,16 +360,18 @@ export function Toast({
   const [paused, setPaused] = useState(false);
   const onDismissRef = useRef(onDismiss);
   onDismissRef.current = onDismiss;
-  const sticky = isSticky(toast);
   useEffect(() => {
-    if (!toast || sticky || paused) return;
-    const t = setTimeout(() => {
-      onDismissRef.current();
-    }, TOAST_MS);
+    if (!toast || paused) return;
+    const t = setTimeout(
+      () => {
+        onDismissRef.current();
+      },
+      toast.action ? TOAST_ACTION_MS : TOAST_MS,
+    );
     return () => {
       clearTimeout(t);
     };
-  }, [toast, sticky, paused]);
+  }, [toast, paused]);
 
   if (!toast) return null;
   const pause = () => {

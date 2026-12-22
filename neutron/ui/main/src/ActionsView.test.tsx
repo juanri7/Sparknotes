@@ -12,7 +12,7 @@
  *
  * The clock is pinned to Tue Dec 8 2026, 10:00 local time.
  */
-import { StrictMode } from "react";
+import { StrictMode, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
@@ -25,6 +25,7 @@ import {
 } from "@testing-library/react";
 import type { ActionItem, Note } from "@neutron/contracts";
 import { ActionsView } from "./ActionsView.js";
+import "./editor/testing.js";
 import { MainRootV2 } from "./shell/MainRootV2.js";
 import { defaultSettings, makeShellFake, note } from "./shell/testHost.js";
 
@@ -143,15 +144,40 @@ const NOTES = (): Note[] => [
   }),
 ];
 
-function mountNotes(notes: Note[] = NOTES()) {
+function mountNotes(
+  notes: Note[] = NOTES(),
+  props: Partial<ComponentProps<typeof ActionsView>> = {},
+) {
   const fake = makeShellFake(notes);
   const jump = vi.fn();
   const onToggled = vi.fn();
   render(
-    <ActionsView host={fake.host} onJumpToNote={jump} onToggled={onToggled} />,
+    <ActionsView
+      host={fake.host}
+      onJumpToNote={jump}
+      onToggled={onToggled}
+      {...props}
+    />,
   );
   return { fake, jump, onToggled };
 }
+
+/** NOTES with colours: Weekly reset orange, Standup blue, Errands none, and a
+ * Garden note (no colour) with one open, undated action. */
+const COLORED = (): Note[] => {
+  const [weekly, standup, errands] = NOTES() as [Note, Note, Note];
+  return [
+    { ...weekly, meta: { ...weekly.meta, color: "orange" } },
+    { ...standup, meta: { ...standup.meta, color: "blue" } },
+    errands,
+    note(4, "Garden", "", {
+      meta: {
+        actions: [{ id: "d1", text: "Water the ferns", done: false, order: 0 }],
+      },
+    }),
+  ];
+};
+const NAMES = { orange: "Q1 launch", blue: "Hiring" };
 
 // ---- hand-built lists, for the request and ordering guards ------------------
 
@@ -212,13 +238,19 @@ const chip = (text: string) => row(text).querySelector(".pane-due");
 const tab = (name: RegExp | string) => screen.getByRole("tab", { name });
 
 describe("the Open tab", () => {
-  it("groups open items by the local date: Overdue in accent, Due soon, Later, No date", async () => {
+  it("Focus first (what is late and what is due today, under the accent rule), then Due soon, Later, No date", async () => {
     mountNotes();
     await screen.findByText("Book the dentist");
-    expect(groupLabels()).toEqual(["Overdue", "Due soon", "Later", "No date"]);
+    expect(groupLabels()).toEqual(["Focus", "Due soon", "Later", "No date"]);
     expect(
-      screen.getByRole("heading", { level: 2, name: /^Overdue/ }).className,
+      screen.getByRole("heading", { level: 2, name: "Focus" }).className,
     ).toContain("is-overdue");
+    const focus = screen.getByRole("region", { name: "Focus" });
+    expect(
+      [...focus.querySelectorAll(".pane-action-text")].map(
+        (e) => e.textContent,
+      ),
+    ).toEqual(["Book the dentist", "Send Lina the questions", "Check the PRs"]);
     expect(rowTexts()).toEqual([
       "Book the dentist",
       "Send Lina the questions",
@@ -232,7 +264,7 @@ describe("the Open tab", () => {
     expect(screen.queryByText("Ship the fix")).toBeNull();
   });
 
-  it("due chips: late in accent, this week outlined, later muted, + Date when none", async () => {
+  it("due labels are plain text: late in accent, the rest quiet, none when undated", async () => {
     mountNotes();
     await screen.findByText("Book the dentist");
     for (const [text, label, tone] of [
@@ -242,33 +274,37 @@ describe("the Open tab", () => {
       ["Draft the email", "Tomorrow", "is-soon"],
       ["Move the 1:1", "Fri", "is-soon"],
       ["Renew the certificate", "Dec 21", "is-later"],
-      ["Ask about the van", "+ Date", "is-none"],
     ] as const) {
       expect(chip(text)?.textContent, text).toBe(label);
       expect(chip(text)?.className, text).toContain(tone);
+      expect(chip(text)?.tagName, text).toBe("SPAN");
     }
+    expect(chip("Ask about the van")).toBeNull();
   });
 
-  it("each row names its note (a click opens it) and the day it was created", async () => {
-    const { jump } = mountNotes();
+  it("a row is one line: the box, the dot, the words, Snooze, the label", async () => {
+    mountNotes(COLORED(), { colorNames: NAMES });
     await screen.findByText("Book the dentist");
-    // Stored createdAt, else the note's creation day.
-    expect(
-      within(row("Book the dentist")).getByText("Created Nov 30"),
-    ).toBeTruthy();
-    expect(
-      within(row("Send Lina the questions")).getByText("Created Nov 28"),
-    ).toBeTruthy();
-    expect(
-      within(row("Check the PRs")).getByText("Created today"),
-    ).toBeTruthy();
-    expect(
-      within(row("Ask about the van")).getByText("Created yesterday"),
-    ).toBeTruthy();
-    fireEvent.click(
-      within(row("Ask about the van")).getByRole("button", { name: "Standup" }),
+    const r = row("Book the dentist");
+    expect(r.querySelector(".pane-action-text")?.getAttribute("title")).toBe(
+      "From Weekly reset",
     );
-    expect(jump).toHaveBeenLastCalledWith(N2);
+    expect(r.querySelector(".pane-action-meta, .pane-action-note")).toBeNull();
+    expect(screen.queryByText(/^Created /)).toBeNull();
+    expect(
+      (r.querySelector(".shell-swatch") as HTMLElement).style.background,
+    ).toBe("var(--note-orange)");
+    expect(within(r).getByRole("button", { name: "Snooze" })).toBeTruthy();
+    // A note with no colour leaves the slot empty.
+    expect(row("Water the ferns").querySelector(".shell-swatch")).toBeNull();
+    // Under a colour's own heading the dot would say it twice; Focus keeps it.
+    fireEvent.click(screen.getByRole("radio", { name: "Color" }));
+    expect(row("Draft the email").querySelector(".shell-swatch")).toBeNull();
+    expect(row("Book the dentist").querySelector(".shell-swatch")).toBeTruthy();
+    // Completed rows: no Snooze, no label.
+    fireEvent.click(tab("Completed"));
+    expect(screen.queryByRole("button", { name: "Snooze" })).toBeNull();
+    expect(list().querySelector(".pane-due")).toBeNull();
   });
 
   it("the first row is the cursor, and ↑/↓ move it round the list", async () => {
@@ -302,7 +338,103 @@ describe("the Open tab", () => {
     press("ArrowDown");
     press("ArrowDown");
     press("Enter");
-    expect(jump).toHaveBeenLastCalledWith(N2);
+    expect(jump).toHaveBeenLastCalledWith(N2, ["Check the PRs"]);
+  });
+
+  it("Enter jumps with the action's lines", async () => {
+    const [first, ...rest] = NOTES() as [Note, ...Note[]];
+    const [a1, ...others] = (first.meta?.["actions"] ?? []) as object[];
+    const lines = ["Create deck:", "intro", "body"];
+    const { jump } = mountNotes([
+      {
+        ...first,
+        meta: { ...first.meta, actions: [{ ...a1, lines }, ...others] },
+      },
+      ...rest,
+    ]);
+    await screen.findByText("Book the dentist");
+    press("Enter");
+    expect(jump).toHaveBeenLastCalledWith(N1, lines);
+  });
+
+  it("Delete removes the cursor row and Undo brings it back", async () => {
+    const onToast = vi.fn();
+    const { fake } = mountNotes(NOTES(), { onToast });
+    await screen.findByText("Book the dentist");
+    press("Delete");
+    await waitFor(() => {
+      expect(screen.queryByText("Book the dentist")).toBeNull();
+    });
+    expect(fake.of("actions.remove")).toEqual([
+      { noteId: N1, actionId: "a1", removed: true },
+    ]);
+    expect(onToast).toHaveBeenCalledWith("Removed", expect.any(Function));
+    act(() => {
+      (onToast.mock.calls[0]?.[1] as () => void)();
+    });
+    await screen.findByText("Book the dentist");
+    expect(fake.of("actions.remove")[1]).toEqual({
+      noteId: N1,
+      actionId: "a1",
+      removed: false,
+    });
+  });
+
+  it("holding Delete removes one row, not one per key repeat", async () => {
+    const { fake } = mountNotes();
+    await screen.findByText("Book the dentist");
+    press("Delete");
+    press("Delete", { repeat: true });
+    press("Delete", { repeat: true });
+    await waitFor(() => {
+      expect(fake.of("actions.remove")).toHaveLength(1);
+    });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(fake.of("actions.remove")).toHaveLength(1);
+  });
+
+  it("the More menu offers Remove on Open and on Completed", async () => {
+    const onToast = vi.fn();
+    const { fake } = mountNotes(NOTES(), { onToast });
+    await screen.findByText("Book the dentist");
+    fireEvent.click(
+      within(row("Ask about the van")).getByRole("button", { name: "More" }),
+    );
+    const menu = screen.getByRole("menu");
+    expect(within(menu).getByText("Del")).toBeTruthy();
+    fireEvent.click(within(menu).getByRole("menuitem", { name: /Remove/ }));
+    await waitFor(() => {
+      expect(screen.queryByText("Ask about the van")).toBeNull();
+    });
+    fireEvent.click(tab(/^Completed/));
+    fireEvent.click(
+      within(row("Pick a tagline")).getByRole("button", { name: "More" }),
+    );
+    fireEvent.click(
+      within(screen.getByRole("menu")).getByRole("menuitem", {
+        name: /Remove/,
+      }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByText("Pick a tagline")).toBeNull();
+    });
+    expect(fake.of("actions.remove")).toEqual([
+      { noteId: N2, actionId: "b5", removed: true },
+      { noteId: N3, actionId: "c2", removed: true },
+    ]);
+    expect(onToast).toHaveBeenCalledTimes(2);
+  });
+
+  it("double-click opens the row's note; on the box or Snooze it doesn't", async () => {
+    const { fake, jump } = mountNotes();
+    await screen.findByText("Ask about the van");
+    const r = row("Ask about the van");
+    fireEvent.doubleClick(within(r).getByRole("checkbox"));
+    fireEvent.doubleClick(within(r).getByRole("button", { name: "Snooze" }));
+    expect(jump).not.toHaveBeenCalled();
+    fireEvent.doubleClick(screen.getByText("Ask about the van"));
+    expect(jump).toHaveBeenLastCalledWith(N2, ["Ask about the van"]);
+    expect(fake.of("actions.toggle")).toHaveLength(0);
   });
 
   it("re-lists when a note changes", async () => {
@@ -317,13 +449,160 @@ describe("the Open tab", () => {
   });
 });
 
-describe("the Completed tab", () => {
-  it("both tabs carry counts; Completed groups by the day each was done", async () => {
+describe("the header and groups", () => {
+  it("no counts anywhere: not on the tabs, not on the headings", async () => {
+    mountNotes(COLORED(), { colorNames: NAMES });
+    await screen.findByText("Book the dentist");
+    expect(document.querySelector(".pane-tab-count, .pane-group-count")).toBe(
+      null,
+    );
+    expect(tab("Open").textContent).toBe("Open");
+    expect(tab("Completed").textContent).toBe("Completed");
+    for (const label of groupLabels()) expect(label).not.toMatch(/\d/);
+  });
+
+  it("Due date is the default; Color groups by colour after Focus, No color last", async () => {
+    const onView = vi.fn();
+    mountNotes(COLORED(), { colorNames: NAMES, onView });
+    await screen.findByText("Book the dentist");
+    const due = screen.getByRole("radio", { name: "Due date" });
+    expect(due.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("radio", { name: "Color" }));
+    expect(onView).toHaveBeenLastCalledWith({ groupBy: "color", color: null });
+    expect(groupLabels()).toEqual(["Focus", "Hiring", "No color"]);
+    expect(
+      [
+        ...screen
+          .getByRole("region", { name: "Hiring" })
+          .querySelectorAll(".pane-action-text"),
+      ].map((e) => e.textContent),
+    ).toEqual([
+      "Draft the email",
+      "Move the 1:1",
+      "Renew the certificate",
+      "Ask about the van",
+    ]);
+    expect(
+      within(screen.getByRole("region", { name: "No color" })).getByText(
+        "Water the ferns",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("the colour chips name the colours in use and filter both tabs", async () => {
+    const onView = vi.fn();
+    mountNotes(COLORED(), { colorNames: NAMES, onView });
+    await screen.findByText("Book the dentist");
+    const chips = screen.getByRole("group", { name: "Filter by color" });
+    expect(
+      within(chips)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["All", "Q1 launch", "Hiring"]);
+    fireEvent.click(within(chips).getByRole("button", { name: "Q1 launch" }));
+    expect(onView).toHaveBeenLastCalledWith({
+      groupBy: "due",
+      color: "orange",
+    });
+    expect(rowTexts()).toEqual(["Book the dentist", "Send Lina the questions"]);
+    fireEvent.click(tab("Completed"));
+    expect(screen.getByText("Nothing completed in Q1 launch.")).toBeTruthy();
+    // The grouping is Open's alone.
+    expect(screen.queryByRole("radio", { name: "Color" })).toBeNull();
+  });
+
+  it("a colour filter with nothing left goes back to All", async () => {
+    const onView = vi.fn();
+    mountNotes(COLORED(), {
+      colorNames: NAMES,
+      view: { groupBy: "due", color: "violet" },
+      onView,
+    });
+    await screen.findByText("Book the dentist");
+    expect(onView).toHaveBeenLastCalledWith({ groupBy: "due", color: null });
+    expect(rowTexts()).toContain("Water the ferns");
+  });
+
+  it("/ brings out the filter field, and Esc puts it away", async () => {
     mountNotes();
     await screen.findByText("Book the dentist");
-    expect(tab("Open 7").getAttribute("aria-selected")).toBe("true");
-    fireEvent.click(tab("Completed 3"));
-    expect(tab("Completed 3").getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByLabelText("Filter action items")).toBeNull();
+    press("/");
+    const filter = screen.getByLabelText("Filter action items");
+    expect(document.activeElement).toBe(filter);
+    fireEvent.change(filter, { target: { value: "dentist" } });
+    expect(rowTexts()).toEqual(["Book the dentist"]);
+    fireEvent.keyDown(filter, { key: "Escape" });
+    expect(screen.queryByLabelText("Filter action items")).toBeNull();
+    expect(rowTexts()).toHaveLength(7);
+  });
+
+  it("the shell keeps the grouping when you leave Actions and come back", async () => {
+    for (const [prop, value] of [
+      ["offsetHeight", 600],
+      ["offsetWidth", 400],
+    ] as const) {
+      Object.defineProperty(HTMLElement.prototype, prop, {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.classList.contains("shell-list-scroll") ? value : 0;
+        },
+      });
+    }
+    const fake = makeShellFake(COLORED(), defaultSettings());
+    render(<MainRootV2 host={fake.host} />);
+    const rail = await screen.findByRole("navigation", { name: "Main" });
+    fireEvent.click(within(rail).getByRole("button", { name: "Actions" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Color" }));
+    fireEvent.click(within(rail).getByRole("button", { name: "Inbox" }));
+    fireEvent.click(within(rail).getByRole("button", { name: "Actions" }));
+    expect(
+      (await screen.findByRole("radio", { name: "Color" })).getAttribute(
+        "aria-checked",
+      ),
+    ).toBe("true");
+  });
+});
+
+describe("the header stays in sight", () => {
+  it("the list takes the keyboard without scrolling the header away", async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    try {
+      mountNotes();
+      await screen.findByText("Book the dentist");
+      await waitFor(() => {
+        expect(document.activeElement).toBe(list());
+      });
+      // On mount, from the filter, after a popover and after a click.
+      press("/");
+      fireEvent.keyDown(screen.getByLabelText("Filter action items"), {
+        key: "ArrowDown",
+      });
+      press("d");
+      fireEvent.keyDown(document.activeElement ?? document.body, {
+        key: "Escape",
+      });
+      fireEvent.click(row("Check the PRs"));
+      const onList = focus.mock.contexts
+        .map((el, i) => [el, focus.mock.calls[i]?.[0]] as const)
+        .filter(([el]) => el === list());
+      expect(onList.length).toBeGreaterThanOrEqual(4);
+      for (const [, opts] of onList) {
+        expect(opts).toEqual({ preventScroll: true });
+      }
+    } finally {
+      focus.mockRestore();
+    }
+  });
+});
+
+describe("the Completed tab", () => {
+  it("Completed groups by the day each was done", async () => {
+    mountNotes();
+    await screen.findByText("Book the dentist");
+    expect(tab("Open").getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(tab("Completed"));
+    expect(tab("Completed").getAttribute("aria-selected")).toBe("true");
     expect(groupLabels()).toEqual([
       "Done today",
       "Done yesterday",
@@ -356,9 +635,10 @@ describe("the Completed tab", () => {
       screen.getByRole("checkbox", { name: 'Mark "Pick a tagline" not done' }),
     );
     await waitFor(() => {
-      expect(tab("Completed 2")).toBeTruthy();
+      expect(screen.queryByText("Pick a tagline")).toBeNull();
     });
-    expect(tab("Open 8")).toBeTruthy();
+    fireEvent.click(tab("Open"));
+    expect(screen.getByText("Pick a tagline")).toBeTruthy();
     expect(fake.of("actions.toggle")).toEqual([
       { noteId: N3, actionId: "c2", done: false },
     ]);
@@ -369,28 +649,28 @@ describe("the Completed tab", () => {
   });
 });
 
-describe("the due date popover", () => {
-  it("the chip opens it: Today, Tomorrow, Next week (next Monday), a date and Remove date", async () => {
+describe("snooze", () => {
+  it("Snooze opens the choices; Today shows only when it isn't due today", async () => {
     const { fake } = mountNotes();
     await screen.findByText("Draft the email");
     fireEvent.click(
-      within(row("Draft the email")).getByRole("button", {
-        name: "Due Tomorrow",
-      }),
+      within(row("Draft the email")).getByRole("button", { name: "Snooze" }),
     );
-    const pop = screen.getByRole("dialog", { name: "Due date" });
+    const pop = screen.getByRole("dialog", { name: "Snooze until" });
+    expect(within(pop).getByText("Snooze until")).toBeTruthy();
     expect(document.activeElement).toBe(
-      within(pop).getByRole("button", { name: "Today Tue" }),
+      within(pop).getByRole("button", { name: "Today Tue, Dec 8" }),
     );
-    expect(
-      within(pop).getByRole("button", { name: "Tomorrow Wed" }),
-    ).toBeTruthy();
+    for (const name of [
+      "Tomorrow Wed, Dec 9",
+      "In 3 days Fri, Dec 11",
+      "Remove date",
+    ]) {
+      expect(within(pop).getByRole("button", { name })).toBeTruthy();
+    }
     expect(within(pop).getByLabelText("Pick a date")).toBeTruthy();
-    expect(
-      within(pop).getByRole("button", { name: "Remove date" }),
-    ).toBeTruthy();
     fireEvent.click(
-      within(pop).getByRole("button", { name: "Next week Mon Dec 14" }),
+      within(pop).getByRole("button", { name: "Next week Mon, Dec 14" }),
     );
     await waitFor(() => {
       expect(fake.of("actions.set_due")).toEqual([
@@ -405,14 +685,25 @@ describe("the due date popover", () => {
       expect(chip("Draft the email")?.textContent).toBe("Mon");
     });
     expect(document.activeElement).toBe(list());
+
+    // Due today: no Today to snooze to.
+    fireEvent.click(
+      within(row("Check the PRs")).getByRole("button", { name: "Snooze" }),
+    );
+    expect(
+      within(screen.getByRole("dialog", { name: "Snooze until" })).queryByRole(
+        "button",
+        { name: /^Today/ },
+      ),
+    ).toBeNull();
   });
 
-  it("D opens it on the cursor row; + Date has no Remove date; Esc closes it and gives focus back", async () => {
+  it("D opens it on the cursor row; undated has no Remove date; Esc closes it and gives focus back", async () => {
     mountNotes();
     await screen.findByText("Ask about the van");
     fireEvent.click(row("Ask about the van"));
     press("d");
-    const pop = screen.getByRole("dialog", { name: "Due date" });
+    const pop = screen.getByRole("dialog", { name: "Snooze until" });
     expect(
       within(pop).queryByRole("button", { name: "Remove date" }),
     ).toBeNull();
@@ -424,6 +715,51 @@ describe("the due date popover", () => {
     expect(cursor()).toBe("Ask about the van");
   });
 
+  it("D then Enter snoozes out of Focus and the cursor moves on", async () => {
+    const { fake, jump } = mountNotes();
+    await screen.findByText("Book the dentist");
+    expect(cursor()).toBe("Book the dentist");
+    press("d");
+    const step = (key: string) => {
+      fireEvent.keyDown(document.activeElement ?? document.body, { key });
+    };
+    step("ArrowDown");
+    expect(document.activeElement?.textContent).toBe("Tomorrow Wed, Dec 9");
+    // Enter on a button clicks it; the list never hears it.
+    step("Enter");
+    fireEvent.click(document.activeElement as HTMLElement);
+    await waitFor(() => {
+      expect(fake.of("actions.set_due")).toEqual([
+        { noteId: N1, actionId: "a1", due: "2026-12-09" },
+      ]);
+    });
+    expect(jump).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(
+        within(screen.getByRole("region", { name: "Due soon" })).getByText(
+          "Book the dentist",
+        ),
+      ).toBeTruthy();
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(list());
+    expect(cursor()).toBe("Send Lina the questions");
+  });
+
+  it("a snooze that stays in its section keeps the cursor on the row", async () => {
+    mountNotes();
+    await screen.findByText("Draft the email");
+    fireEvent.click(row("Draft the email"));
+    press("d");
+    fireEvent.click(
+      screen.getByRole("button", { name: "In 3 days Fri, Dec 11" }),
+    );
+    await waitFor(() => {
+      expect(chip("Draft the email")?.textContent).toBe("Fri");
+    });
+    expect(cursor()).toBe("Draft the email");
+  });
+
   it("is keyboard-complete: ↑/↓ walk the choices, a typed date lands on Enter, Remove date clears", async () => {
     const { fake } = mountNotes();
     await screen.findByText("Check the PRs");
@@ -432,8 +768,10 @@ describe("the due date popover", () => {
     const step = (key: string) => {
       fireEvent.keyDown(document.activeElement ?? document.body, { key });
     };
+    // Due today, so the choices start at Tomorrow.
+    expect(document.activeElement?.textContent).toBe("Tomorrow Wed, Dec 9");
     step("ArrowDown");
-    expect(document.activeElement?.textContent).toBe("Tomorrow Wed");
+    expect(document.activeElement?.textContent).toBe("In 3 days Fri, Dec 11");
     step("ArrowUp");
     step("ArrowUp");
     expect(document.activeElement?.textContent).toBe("Remove date");
@@ -451,6 +789,7 @@ describe("the due date popover", () => {
     await waitFor(() => {
       expect(chip("Check the PRs")?.textContent).toBe("Dec 24");
     });
+    fireEvent.click(row("Check the PRs"));
     press("d");
     fireEvent.click(screen.getByRole("button", { name: "Remove date" }));
     await waitFor(() => {
@@ -461,7 +800,7 @@ describe("the due date popover", () => {
       });
     });
     await waitFor(() => {
-      expect(chip("Check the PRs")?.textContent).toBe("+ Date");
+      expect(chip("Check the PRs")).toBeNull();
     });
   });
 
@@ -469,9 +808,7 @@ describe("the due date popover", () => {
     const { fake } = mountNotes();
     await screen.findByText("Ask about the van");
     fireEvent.click(
-      within(row("Ask about the van")).getByRole("button", {
-        name: "Add a due date",
-      }),
+      within(row("Ask about the van")).getByRole("button", { name: "Snooze" }),
     );
     fireEvent.change(screen.getByLabelText("Pick a date"), {
       target: { value: "2026-12-10" },
@@ -485,7 +822,7 @@ describe("the due date popover", () => {
 });
 
 describe("the completion moment", () => {
-  it("Space checks off the cursor row: the tick and sparks, then the row folds away and Completed bumps", async () => {
+  it("Space checks off the cursor row: the tick and sparks, then the row folds away", async () => {
     const { fake, onToggled } = mountNotes();
     await screen.findByText("Book the dentist");
     press(" ");
@@ -511,14 +848,51 @@ describe("the completion moment", () => {
     await waitFor(() => {
       expect(screen.queryByText("Book the dentist")).toBeNull();
     });
-    expect(tab("Open 6")).toBeTruthy();
-    expect(tab("Completed 4").querySelector(".is-bump")).toBeTruthy();
     // The keys it didn't own came through the save.
     const saved = fake.noteOf(N1).meta?.actions as Record<string, unknown>[];
     expect(saved[0]).toMatchObject({ done: true, source: "manual" });
   });
 
-  it("under reduced motion it is an instant change: no sparks, no fold, no bump", async () => {
+  it("holding Space checks off one action, not one per key repeat", async () => {
+    const { fake } = mountNotes();
+    await screen.findByText("Book the dentist");
+    press(" ");
+    press(" ", { repeat: true });
+    press(" ", { repeat: true });
+    await waitFor(() => {
+      expect(fake.of("actions.toggle")).toHaveLength(1);
+    });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(fake.of("actions.toggle")).toHaveLength(1);
+  });
+
+  it("in a run, a finished row stays folded until the whole run lands", async () => {
+    const { fake } = mountNotes();
+    await screen.findByText("Book the dentist");
+    press(" ");
+    await new Promise((r) => setTimeout(r, 300));
+    press(" ");
+    // Poll the first row until it is gone: it must never come back open.
+    let reopened = false;
+    await waitFor(
+      () => {
+        const a = screen.queryByText("Book the dentist")?.closest("li");
+        if (
+          a &&
+          !a.classList.contains("is-ticked") &&
+          !a.classList.contains("is-folding")
+        ) {
+          reopened = true;
+        }
+        expect(a ?? null).toBeNull();
+      },
+      { timeout: 3000, interval: 20 },
+    );
+    expect(reopened).toBe(false);
+    expect(fake.of("actions.toggle")).toHaveLength(2);
+  });
+
+  it("under reduced motion it is an instant change: no sparks, no fold", async () => {
     document.documentElement.dataset.motion = "reduced";
     const { onToggled } = mountNotes();
     await screen.findByText("Book the dentist");
@@ -530,11 +904,113 @@ describe("the completion moment", () => {
       },
       { timeout: 200 },
     );
-    expect(tab("Completed 4").querySelector(".is-bump")).toBeNull();
     expect(onToggled).toHaveBeenCalledWith(
       expect.objectContaining({ id: "a1" }),
       true,
     );
+  });
+
+  const sounds = () => ({ click: vi.fn(), chime: vi.fn() });
+
+  it("done draws the wave in Mur's colours", async () => {
+    mountNotes();
+    await screen.findByText("Book the dentist");
+    expect(list().style.getPropertyValue("--wave-vivid")).toBe("#e3301c");
+    expect(list().style.getPropertyValue("--wave-light")).toBe("#ff8a6b");
+    expect(list().style.getPropertyValue("--wave-pale")).toBe("#ffe2d6");
+    press(" ");
+    expect(row("Book the dentist").querySelector(".pane-wave")).toBeTruthy();
+  });
+
+  it("under reduced motion there is no wave", async () => {
+    document.documentElement.dataset.motion = "reduced";
+    mountNotes();
+    await screen.findByText("Book the dentist");
+    press(" ");
+    expect(document.querySelector(".pane-wave")).toBeNull();
+  });
+
+  it("the cursor moves on at once, so Space Space ticks two", async () => {
+    const { fake } = mountNotes();
+    await screen.findByText("Book the dentist");
+    press(" ");
+    expect(cursor()).toBe("Send Lina the questions");
+    press(" ");
+    expect(cursor()).toBe("Check the PRs");
+    await waitFor(() => {
+      expect(fake.of("actions.toggle")).toEqual([
+        { noteId: N1, actionId: "a1", done: true },
+        { noteId: N1, actionId: "a2", done: true },
+      ]);
+    });
+    // Both are still mid-moment, and ↑ skips them.
+    expect(row("Book the dentist").className).toContain("is-ticked");
+    press("ArrowUp");
+    expect(cursor()).toBe("Ask about the van");
+    // A click on a row mid-moment does nothing.
+    fireEvent.click(row("Send Lina the questions"));
+    expect(cursor()).toBe("Ask about the van");
+  });
+
+  it("pressing the box clicks, and done chimes; Space does both", async () => {
+    const s = sounds();
+    mountNotes(NOTES(), { sounds: s });
+    await screen.findByText("Book the dentist");
+    const box = within(row("Book the dentist")).getByRole("checkbox");
+    fireEvent.pointerDown(box);
+    fireEvent.click(box);
+    expect(s.click).toHaveBeenCalledTimes(1);
+    expect(s.chime).toHaveBeenCalledTimes(1);
+    press(" ");
+    expect(s.click).toHaveBeenCalledTimes(2);
+    expect(s.chime).toHaveBeenCalledTimes(2);
+  });
+
+  it("reopening on Completed is silent", async () => {
+    const s = sounds();
+    const { fake } = mountNotes(NOTES(), { sounds: s });
+    await screen.findByText("Book the dentist");
+    fireEvent.click(tab("Completed"));
+    const box = screen.getByRole("checkbox", {
+      name: 'Mark "Pick a tagline" not done',
+    });
+    fireEvent.pointerDown(box);
+    fireEvent.click(box);
+    await waitFor(() => {
+      expect(fake.of("actions.toggle")).toHaveLength(1);
+    });
+    expect(s.click).not.toHaveBeenCalled();
+    expect(s.chime).not.toHaveBeenCalled();
+  });
+
+  it("with Sounds off there is no sound, and Space still completes", async () => {
+    const { fake } = mountNotes(NOTES(), { sounds: null });
+    await screen.findByText("Book the dentist");
+    press(" ");
+    await waitFor(() => {
+      expect(fake.of("actions.toggle")).toHaveLength(1);
+    });
+  });
+
+  it("a failed done puts the row back and stays quiet", async () => {
+    const s = sounds();
+    const { fake } = mountNotes(NOTES(), { sounds: s });
+    fake.on("actions.toggle", () => {
+      throw new Error("locked");
+    });
+    await screen.findByText("Book the dentist");
+    press(" ");
+    expect(await screen.findByText("Couldn't read your actions.")).toBeTruthy();
+    const r = row("Book the dentist");
+    await waitFor(() => {
+      expect(within(r).getByRole("checkbox").getAttribute("aria-checked")).toBe(
+        "false",
+      );
+    });
+    expect(r.className).not.toContain("is-ticked");
+    expect(r.querySelector(".pane-wave")).toBeNull();
+    expect(s.chime).toHaveBeenCalledTimes(1);
+    expect(cursor()).toBe("Send Lina the questions");
   });
 
   it("with nothing left open, shows the all-done state", async () => {
@@ -548,12 +1024,14 @@ describe("the completion moment", () => {
     await screen.findByText("Last one");
     press(" ");
     expect(await screen.findByText("All done.")).toBeTruthy();
-    expect(tab("Open 0")).toBeTruthy();
   });
 });
 
 describe("Done toast and Undo, through the shell", () => {
-  async function mountShell() {
+  async function mountShell(
+    settings = defaultSettings(),
+    notes: Note[] = NOTES(),
+  ) {
     for (const [prop, value] of [
       ["offsetHeight", 600],
       ["offsetWidth", 400],
@@ -565,14 +1043,14 @@ describe("Done toast and Undo, through the shell", () => {
         },
       });
     }
-    const fake = makeShellFake(NOTES(), defaultSettings());
+    const fake = makeShellFake(notes, settings);
     render(<MainRootV2 host={fake.host} />);
     await waitFor(() => {
       expect(screen.getByRole("listbox", { name: "Notes" })).toBeTruthy();
     });
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "g" });
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "a" });
-    await screen.findByText("Book the dentist");
+    await screen.findByLabelText("Action items");
     await waitFor(() => {
       expect(document.activeElement).toBe(list());
     });
@@ -582,6 +1060,37 @@ describe("Done toast and Undo, through the shell", () => {
     document
       .querySelector(".shell-companion [data-state]")
       ?.getAttribute("data-state");
+
+  it("a jump to an action's lines is used up: a second click on the same action jumps again", async () => {
+    const lines = ["Create deck:", "intro", "body"];
+    const deck = note(1, "Deck", "intro\nCreate deck:\nintro\nbody", {
+      meta: {
+        actions: [
+          { id: "a1", text: "Create deck:", done: false, order: 0, lines },
+        ],
+      },
+    });
+    await mountShell(defaultSettings(), [deck]);
+    const flash = () => document.querySelector(".shell-line-flash");
+    const rail = screen.getByRole("navigation", { name: "Main" });
+    const open = () => {
+      fireEvent.doubleClick(within(list()).getByText("Create deck:"));
+    };
+    for (let i = 0; i < 2; i++) {
+      open();
+      await waitFor(() => {
+        expect(flash()).not.toBeNull();
+      });
+      await waitFor(
+        () => {
+          expect(flash()).toBeNull();
+        },
+        { timeout: 3000 },
+      );
+      fireEvent.click(within(rail).getByRole("button", { name: "Actions" }));
+      await screen.findByLabelText("Action items");
+    }
+  });
 
   it("Done says so with Undo, Mur is happy, and Undo brings the item back", async () => {
     const fake = await mountShell();
@@ -598,6 +1107,29 @@ describe("Done toast and Undo, through the shell", () => {
       { noteId: N1, actionId: "a1", done: true },
       { noteId: N1, actionId: "a1", done: false },
     ]);
+  });
+
+  it("passes no sounds when Sounds is off, and makes one audio context when on", async () => {
+    const made = vi.fn();
+    vi.stubGlobal("AudioContext", made);
+    try {
+      const fake = await mountShell({ ...defaultSettings(), sounds: false });
+      press(" ");
+      await waitFor(() => {
+        expect(fake.of("actions.toggle")).toHaveLength(1);
+      });
+      expect(made).not.toHaveBeenCalled();
+      cleanup();
+
+      const on = await mountShell();
+      press(" ");
+      await waitFor(() => {
+        expect(on.of("actions.toggle")).toHaveLength(1);
+      });
+      expect(made).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("Mod+Z does the same", async () => {
@@ -626,7 +1158,11 @@ describe("Done toast and Undo, through the shell", () => {
     expect(document.activeElement).toBe(
       screen.getByLabelText("Filter action items"),
     );
-    // Even with focus on the body, / still focuses the Actions filter.
+    // Even with the filter put away and focus on the body, / brings it back.
+    fireEvent.keyDown(screen.getByLabelText("Filter action items"), {
+      key: "Escape",
+    });
+    expect(screen.queryByLabelText("Filter action items")).toBeNull();
     (document.activeElement as HTMLElement).blur();
     fireEvent.keyDown(document.body, { key: "/" });
     expect(actionsRail.getAttribute("aria-current")).toBe("page");
@@ -654,6 +1190,7 @@ describe("the filter", () => {
   it("a space or D typed in the filter does nothing to the list", async () => {
     const { fake } = mount();
     await screen.findByText("Buy milk");
+    press("/");
     const filter = screen.getByLabelText("Filter action items");
     filter.focus();
     fireEvent.keyDown(filter, { key: " " });
@@ -663,9 +1200,10 @@ describe("the filter", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("↓ or Enter hands the keyboard to the list; Esc clears it and does too", async () => {
+  it("↓ or Enter hands the keyboard to the list; Esc clears it, puts it away and does too", async () => {
     mount();
     await screen.findByText("Buy milk");
+    press("/");
     const filter = screen.getByLabelText("Filter action items");
     filter.focus();
     fireEvent.change(filter, { target: { value: "plumber" } });
@@ -673,7 +1211,7 @@ describe("the filter", () => {
     expect(document.activeElement).toBe(list());
     filter.focus();
     fireEvent.keyDown(filter, { key: "Escape" });
-    expect((filter as HTMLInputElement).value).toBe("");
+    expect(screen.queryByLabelText("Filter action items")).toBeNull();
     expect(document.activeElement).toBe(list());
     expect(screen.getByText("Buy milk")).toBeTruthy();
   });
@@ -681,6 +1219,7 @@ describe("the filter", () => {
   it("says when nothing matches, and how to clear it", async () => {
     mount();
     await screen.findByText("Buy milk");
+    press("/");
     fireEvent.change(screen.getByLabelText("Filter action items"), {
       target: { value: "zzz" },
     });
@@ -713,7 +1252,7 @@ describe("states", () => {
   it("with everything done, Open says so and Completed holds them", async () => {
     mountNotes([NOTES()[2] as Note]);
     expect(await screen.findByText("All done.")).toBeTruthy();
-    fireEvent.click(tab("Completed 3"));
+    fireEvent.click(tab("Completed"));
     expect(screen.getByText("Ship the fix")).toBeTruthy();
   });
 
@@ -752,7 +1291,7 @@ describe("states", () => {
           .getAttribute("aria-checked"),
       ).toBe("false");
     });
-    expect(tab("Open 7")).toBeTruthy();
+    expect(row("Book the dentist")).toBeTruthy();
   });
 });
 
@@ -898,6 +1437,7 @@ describe("AUDIT-31: keys, reorder focus tracking and request guards", () => {
         }),
     );
     render(<ActionsView host={fake.host} onJumpToNote={() => {}} />);
+    fireEvent.keyDown(document.body, { key: "/" });
     const filter = screen.getByLabelText("Filter action items");
     filter.focus();
     expect(document.activeElement).toBe(filter);
@@ -935,6 +1475,24 @@ describe("a new day", () => {
     vi.setSystemTime(new Date(2026, 11, 9, 0, 0, 30));
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(lists(fake)).toBe(before + 1);
+  });
+
+  it("a new day pulls tomorrow's action into Focus", async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    vi.setSystemTime(new Date(2026, 11, 8, 23, 58));
+    mountNotes();
+    await screen.findByText("Draft the email");
+    const inFocus = () =>
+      within(screen.getByRole("region", { name: "Focus" })).queryByText(
+        "Draft the email",
+      );
+    expect(inFocus()).toBeNull();
+    vi.setSystemTime(new Date(2026, 11, 9, 0, 0, 30));
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    await waitFor(() => {
+      expect(inFocus()).toBeTruthy();
+    });
   });
 
   it("lists again when Spark comes to the front on a later day, not on the same day", async () => {

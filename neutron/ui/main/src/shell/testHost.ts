@@ -5,7 +5,8 @@
  * `settings.changed` event after a write).
  *
  * And the actions side: `actions.list` (local-date groups, done newest
- * first), `actions.create`, `actions.toggle` and `actions.set_due` over each
+ * first), `actions.create`, `actions.toggle`, `actions.remove`,
+ * `actions.reset` and `actions.set_due` over each
  * note's `meta.actions`, saving the note and emitting `note.changed` like the
  * host.
  * A handler set with `on` wins over these.
@@ -29,6 +30,7 @@ import type {
   ShellHost,
   UpdateEvent,
 } from "../host.js";
+import { noteColor } from "./colors.js";
 import { localDay } from "./due.js";
 
 type Action = Record<string, unknown>;
@@ -240,7 +242,9 @@ export function makeShellFake(
         ? a.createdAt
         : localDay(new Date(n.createdAt)),
     ...(typeof a.due === "string" && { due: a.due }),
+    ...(Array.isArray(a.lines) && { lines: a.lines as string[] }),
     ...(typeof a.doneAt === "string" && { doneAt: a.doneAt }),
+    ...(noteColor(n) && { color: noteColor(n) }),
   });
   function actionsList() {
     const now = new Date();
@@ -257,6 +261,7 @@ export function makeShellFake(
     const done: ActionItem[] = [];
     for (const n of store.values()) {
       for (const a of rawActions(n)) {
+        if (a.removed === true) continue;
         const it = actionOf(n, a);
         const due = it.due;
         (it.done
@@ -293,7 +298,10 @@ export function makeShellFake(
         id: r.actionId as string,
       });
     }
-    if (command === "actions.toggle") {
+    if (command === "actions.remove") {
+      if (r.removed === true) a.removed = true;
+      else delete a.removed;
+    } else if (command === "actions.toggle") {
       a.done = r.done;
       if (r.done === true) a.doneAt = new Date().toISOString();
       else delete a.doneAt;
@@ -342,6 +350,26 @@ export function makeShellFake(
       source: "manual",
     };
     return actionOf(saveActions(n, [...actions, a]), a);
+  }
+  // actions.reset forgets the open and removed items (done ones stay), or with
+  // `clear` marks the open ones removed; its snapshot is the whole list as
+  // JSON, and `restore` puts that back.
+  function resetActions(r: Record<string, unknown>) {
+    const id = r.noteId as string;
+    const n = store.get(id);
+    if (!n)
+      throw new CommandError({ class: "not_found", resource: "note", id });
+    const snapshot = JSON.stringify(rawActions(n));
+    const kept =
+      typeof r.restore === "string"
+        ? (JSON.parse(r.restore) as Action[])
+        : r.clear === true
+          ? rawActions(n).map((a) =>
+              a.done === true ? a : { ...a, removed: true },
+            )
+          : rawActions(n).filter((a) => a.done === true && a.removed !== true);
+    saveActions(n, kept);
+    return { snapshot };
   }
   function saveActions(n: Note, actions: Action[]): Note {
     const saved: Note = {
@@ -446,6 +474,7 @@ export function makeShellFake(
           store.size + trash.size + 100,
           "",
           request.body as string,
+          { createdAt: new Date().toISOString() },
         );
         store.set(created.id, created);
         noteHandlers.forEach((h) => {
@@ -696,10 +725,13 @@ export function makeShellFake(
       case "actions.list":
       case "actions.create":
       case "actions.toggle":
+      case "actions.remove":
+      case "actions.reset":
       case "actions.set_due": {
         const handler = handlers.get(command);
         if (handler) return handler(request as never);
         if (command === "actions.list") return actionsList();
+        if (command === "actions.reset") return resetActions(request);
         return command === "actions.create"
           ? createAction(request)
           : editAction(command, request);

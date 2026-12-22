@@ -16,8 +16,9 @@
  * caret on a body line (a relation view's bullet).
  *
  * Wave 2 E (line to action): `actions` draw on their lines (`lineActions.ts`),
- * and a "+ Action" button sits at the end of the hovered body line, or of the
- * caret's line, right after the editor in the tab order (`onLineAction`).
+ * and a flag sits in the margin left of the hovered body line, or of the
+ * caret's line, right after the editor in the tab order: pressed on an
+ * action's line (`onRemoveAction`), not on a plain one (`onFlag`).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
@@ -36,11 +37,14 @@ import {
   type MentionItem,
 } from "./extensions.js";
 import {
-  actionFor,
   lineAt,
+  lineRoleFor,
   LineActions,
   lineActionsKey,
+  lineFlashKey,
+  linesAt,
   lineText,
+  selectedLines,
   type LineAction,
 } from "./lineActions.js";
 import { parseMarkdown, serializeMarkdown } from "./markdown.js";
@@ -98,36 +102,65 @@ interface Props {
   onSuggest?: (char: MentionChar, query: string) => Promise<MentionItem[]>;
   /** A chip was clicked. */
   onOpenMention?: (char: MentionChar, id: string) => void;
-  /** Put the caret on this body line once the document is loaded (`seq` re-fires it). */
-  jumpTo?: { line: number; seq: number } | null;
+  /**
+   * Put the caret on this body line, or on the first of an action's `lines`
+   * (and flash them all), once the document is loaded (`seq` re-fires it).
+   */
+  jumpTo?: { seq: number; line?: number; lines?: readonly string[] } | null;
+  /** The jump `seq` was used: it landed, or nothing matched. It never fires again. */
+  onJumped?: (seq: number) => void;
   /** The note's actions, each drawn on the line that matches it. */
   actions?: readonly LineAction[];
   /** An action's checkbox on its line was ticked. */
   onToggleAction?: (id: string, done: boolean) => void;
-  /** Lines just sent to be actions: no "+ Action" on them. */
+  /** Lines just sent to be actions: no flag on them. */
   sent?: readonly string[];
-  /** "+ Action" on a body line. Absent: no "+ Action" (the Original view). */
-  onLineAction?: (line: { text: string; anchor: DOMRect }) => void;
-  /** While `onLineAction` is set: "+ Action" on the caret's line, for the palette. */
+  /** The flag on a plain body line. Absent: no flag (the Original view). */
+  onFlag?: (text: string) => void;
+  /** "As one" on a selection across lines: one action standing for them all. */
+  onAsOne?: (lines: readonly string[]) => void;
+  /** "Each line" on a selection across lines: one action per line (the ones that aren't actions yet). */
+  onEachLine?: (lines: readonly string[]) => void;
+  /** An action's due chip on its line was clicked. */
+  onDue?: (actionId: string, due: string | undefined, anchor: DOMRect) => void;
+  /** While `onFlag` is set: the flag of the caret's line, for Mod+Enter and the palette. */
   lineActionRef?: { current: (() => void) | null };
+  /** The pressed flag of an action's line. Absent: none (the Original view). */
+  onRemoveAction?: (actionId: string) => void;
+  /** While `onRemoveAction` is set: "Remove action" on the caret's line, null off an action's line. */
+  removeActionRef?: { current: (() => void) | null };
 }
 
 const NO_ACTIONS: readonly LineAction[] = [];
 const NO_LINES: readonly string[] = [];
 
-/** How long "+ Action" waits for the pointer after it leaves the body. */
+/** How long the flag waits for the pointer after it leaves the body. */
 const OFFER_GRACE_MS = 400;
+/** How long the lines of a jumped-to action stay lit. */
+const FLASH_MS = 1100;
 
-/** Where "+ Action" sits: at the end of a body line's first row. */
+/** Where the flag sits: in the margin, level with a body line's first row. */
 interface Offer {
   el: HTMLElement;
   top: number;
   left: number;
+  /** The line's text, for the flag on a plain line. */
+  text?: string;
+  /** The line is this open action's first: the flag is pressed. */
+  remove?: string;
+  /** The lines of a selection across several: the button makes one action of them. */
+  lines?: readonly string[];
+  /** Of `lines`, the ones "Each line" would make actions of; none: no such button. */
+  each?: readonly string[];
   /** From the pointer (shown); otherwise the caret's line (shown on focus). */
   hover: boolean;
 }
 
-/** "+ Action" for the body line at `pos`, unless it is empty, already an action, or just sent. */
+/**
+ * The flag for the body line at `pos`: pressed on an open action's first
+ * line. None on an empty line, one just sent, a done action's line or an
+ * action's later line. A task line only ever gets the pressed one.
+ */
 function offerAt(
   view: EditorView,
   pos: number,
@@ -139,12 +172,69 @@ function offerAt(
 ): Offer | null {
   const line = lineAt(view.state.doc.resolve(pos));
   const text = line ? lineText(line.node) : "";
-  if (!line || text === "" || actionFor(text, actions) || sent.includes(text))
-    return null;
+  if (!line || text === "") return null;
+  const role = lineRoleFor(text, actions);
+  if (role && (!role.first || role.action.done)) return null;
+  if (!role && (line.task || sent.includes(text))) return null;
   const el = view.nodeDOM(line.pos);
   if (!(el instanceof HTMLElement)) return null;
-  const r = el.getBoundingClientRect();
-  return { el, top: r.top, left: r.right, hover };
+  return {
+    el,
+    top: el.getBoundingClientRect().top,
+    left: view.dom.getBoundingClientRect().left,
+    hover,
+    text,
+    ...(role && { remove: role.action.id }),
+  };
+}
+
+/** The caret line's flag, clicked: Mod+Enter and the palette. */
+function flagCaretLine(
+  view: EditorView,
+  l: {
+    actions: readonly LineAction[];
+    sent: readonly string[];
+    onFlag?: ((text: string) => void) | undefined;
+    onRemoveAction?: ((actionId: string) => void) | undefined;
+  },
+): void {
+  const o = offerAt(view, view.state.selection.head, l, false);
+  if (o?.remove !== undefined) l.onRemoveAction?.(o.remove);
+  else if (o?.text) l.onFlag?.(o.text);
+}
+
+/** "Each line" and "As one" at the end of a selection that touches two or more body lines; none if they were all just sent or already belong to one action. */
+function selectionOffer(
+  view: EditorView,
+  {
+    actions,
+    sent,
+  }: { actions: readonly LineAction[]; sent: readonly string[] },
+): Offer | null {
+  const { from, to, empty } = view.state.selection;
+  if (empty) return null;
+  const lines = selectedLines(view.state.doc, from, to);
+  if (lines.length < 2) return null;
+  if (lines.every((l) => sent.includes(l))) return null;
+  const owner = lineRoleFor(lines[0] ?? "", actions)?.action.id;
+  if (
+    owner !== undefined &&
+    lines.every((l) => lineRoleFor(l, actions)?.action.id === owner)
+  ) {
+    return null;
+  }
+  const each = lines.filter(
+    (l) => !sent.includes(l) && !lineRoleFor(l, actions),
+  );
+  const end = view.coordsAtPos(to);
+  return {
+    el: view.dom,
+    top: end.top,
+    left: end.right,
+    hover: true,
+    lines,
+    each,
+  };
 }
 
 export function RichEditor({
@@ -158,11 +248,17 @@ export function RichEditor({
   onSuggest,
   onOpenMention,
   jumpTo = null,
+  onJumped,
   actions = NO_ACTIONS,
   sent = NO_LINES,
   onToggleAction,
-  onLineAction,
+  onFlag,
+  onAsOne,
+  onEachLine,
+  onDue,
   lineActionRef,
+  onRemoveAction,
+  removeActionRef,
 }: Props): React.JSX.Element {
   // What the editor shows, in Markdown: a `value` equal to it is our own echo.
   const shown = useRef(value);
@@ -176,6 +272,9 @@ export function RichEditor({
     actions,
     sent,
     onToggleAction,
+    onRemoveAction,
+    onFlag,
+    onDue,
   });
   latest.current = {
     onChange,
@@ -186,10 +285,13 @@ export function RichEditor({
     actions,
     sent,
     onToggleAction,
+    onRemoveAction,
+    onFlag,
+    onDue,
   };
 
   const [offer, setOffer] = useState<Offer | null>(null);
-  const offerRef = useRef<HTMLButtonElement | null>(null);
+  const offerRef = useRef<HTMLDivElement | null>(null);
   /** Pending hide after the pointer left the body; reaching the button cancels it. */
   const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
@@ -198,9 +300,16 @@ export function RichEditor({
     clearTimeout(hideTimer.current);
   }, []);
   useEffect(() => keepOffer, [keepOffer]);
-  /** "+ Action" for the caret's line: there for the keyboard, shown on focus. */
+  /** Typing hides the hover flag until the pointer really moves (`pointer`). */
+  const typing = useRef(false);
+  const pointer = useRef({ x: -1, y: -1 });
+  /** The flag for the caret's line: there for the keyboard, shown on focus. */
   const caretOffer = (view: EditorView) =>
+    selectionOffer(view, latest.current) ??
     offerAt(view, view.state.selection.head, latest.current, false);
+
+  /** Publishes (or clears) `removeActionRef` for the caret's line; set below. */
+  const syncRemove = useRef(() => {});
 
   const [menu, setMenuState] = useState<Menu | null>(null);
   const menuRef = useRef<Menu | null>(null);
@@ -260,6 +369,9 @@ export function RichEditor({
         onToggle: (id, done) => {
           latest.current.onToggleAction?.(id, done);
         },
+        onDue: (id, due, anchor) => {
+          latest.current.onDue?.(id, due, anchor);
+        },
       }),
     ],
     content: parseMarkdown(value),
@@ -297,6 +409,33 @@ export function RichEditor({
           at?.pos ?? null,
         );
       },
+      handleKeyDown: (view: EditorView, e: KeyboardEvent) => {
+        const mod = e.ctrlKey || e.metaKey;
+        // ProseMirror claims every Enter, so the shell never hears this one;
+        // in a code block it still leaves the block.
+        if (
+          mod &&
+          e.key === "Enter" &&
+          !e.shiftKey &&
+          !e.altKey &&
+          latest.current.onFlag &&
+          !view.state.selection.$head.parent.type.spec.code
+        ) {
+          flagCaretLine(view, latest.current);
+          return true;
+        }
+        // Typing, not a shortcut or a lone modifier, hides the hover flag.
+        const typed =
+          !mod &&
+          !e.altKey &&
+          (e.key.length === 1 ||
+            ["Backspace", "Delete", "Enter"].includes(e.key));
+        if (typed && !typing.current) {
+          typing.current = true;
+          setOffer((o) => (o?.hover && !o.lines ? caretOffer(view) : o));
+        }
+        return false;
+      },
       handleClickOn: (_view: EditorView, _pos: number, node: PMNode) => {
         const open = latest.current.onOpenMention;
         if (node.type.name !== "mention" || !open) return false;
@@ -312,7 +451,15 @@ export function RichEditor({
       latest.current.onChange(md);
     },
     onSelectionUpdate: ({ editor }: { editor: Editor }) => {
-      setOffer((o) => (o?.hover ? o : caretOffer(editor.view)));
+      const sel = selectionOffer(editor.view, latest.current);
+      setOffer(
+        (o) =>
+          sel ??
+          (o?.hover && !o.lines && !typing.current
+            ? o
+            : caretOffer(editor.view)),
+      );
+      syncRemove.current();
     },
   }));
 
@@ -348,51 +495,110 @@ export function RichEditor({
     editor.setEditable(editable, false);
   }, [editor, editable]);
 
-  // New actions: redraw their lines; "+ Action" leaves a line that is one
+  // New actions: redraw their lines; the flag follows a line that is one
   // now, or was just sent to be one.
   useEffect(() => {
     const { view } = editor;
     view.dispatch(view.state.tr.setMeta(lineActionsKey, true));
     setOffer(caretOffer(view));
+    syncRemove.current();
   }, [editor, actions, sent]);
 
-  /** Opens "+ Action" on the line `el`, or on no line (an empty text). */
-  const pick = useCallback(
-    (el: HTMLElement, anchor: DOMRect) => {
+  useEffect(() => {
+    if (!removeActionRef || !onRemoveAction) return;
+    syncRemove.current = () => {
       const { view } = editor;
-      const line = el.isConnected
-        ? lineAt(view.state.doc.resolve(view.posAtDOM(el, 0)))
+      const line = lineAt(view.state.selection.$head);
+      const role =
+        line && lineRoleFor(lineText(line.node), latest.current.actions);
+      removeActionRef.current = role
+        ? () => {
+            latest.current.onRemoveAction?.(role.action.id);
+          }
         : null;
-      onLineAction?.({ text: line ? lineText(line.node) : "", anchor });
-    },
-    [editor, onLineAction],
-  );
+    };
+    syncRemove.current();
+    return () => {
+      syncRemove.current = () => {};
+      removeActionRef.current = null;
+    };
+  }, [editor, removeActionRef, onRemoveAction]);
 
   useEffect(() => {
-    if (!lineActionRef || !onLineAction) return;
+    if (!lineActionRef || !onFlag) return;
     lineActionRef.current = () => {
-      const { view } = editor;
-      const { $head } = view.state.selection;
-      const el = $head.depth > 0 ? view.nodeDOM($head.before()) : null;
-      const at = el instanceof HTMLElement ? el : view.dom;
-      pick(at, at.getBoundingClientRect());
+      flagCaretLine(editor.view, latest.current);
     };
     return () => {
       lineActionRef.current = null;
     };
-  }, [editor, lineActionRef, onLineAction, pick]);
+  }, [editor, lineActionRef, onFlag]);
 
   const onMouseOver = useCallback(
     (e: React.MouseEvent) => {
       const { view } = editor;
-      if (!(e.target instanceof Node) || !view.dom.contains(e.target)) return;
-      const pos = view.posAtDOM(e.target, 0);
+      if (typing.current) return;
+      if (!(e.target instanceof Node)) return;
+      let pos: number;
+      if (e.target === e.currentTarget) {
+        // The margin left of the note: the line beside the pointer.
+        const at = view.posAtCoords({
+          left: view.dom.getBoundingClientRect().left + 1,
+          top: e.clientY,
+        });
+        if (!at) return;
+        pos = at.pos;
+      } else {
+        if (!view.dom.contains(e.target)) return;
+        // A list's bullet column, on the way to the flag: no line there, so
+        // the flag stays where it is.
+        if (
+          e.target instanceof Element &&
+          /^(UL|OL|LI)$/.test(e.target.tagName)
+        )
+          return;
+        pos = view.posAtDOM(e.target, 0);
+      }
       keepOffer();
-      setOffer(offerAt(view, pos, latest.current, true) ?? caretOffer(view));
+      const next =
+        selectionOffer(view, latest.current) ??
+        offerAt(view, pos, latest.current, true) ??
+        caretOffer(view);
+      // Down the margin this runs on every move: the same flag, no render.
+      setOffer((o) =>
+        o &&
+        next &&
+        !o.lines &&
+        !next.lines &&
+        o.el === next.el &&
+        o.top === next.top &&
+        o.hover === next.hover &&
+        o.remove === next.remove
+          ? o
+          : next,
+      );
     },
     [editor, keepOffer],
   );
-  /** The body scrolled: the button would float off its line. */
+  /** The margin's buttons leave focus (and the caret) in the note. */
+  const keepFocus = (e: React.MouseEvent) => {
+    e.preventDefault();
+  };
+  /** A real move after typing brings the hover flag back. */
+  const onMouseMove = useCallback(
+    (e: React.MouseEvent) => {
+      const moved =
+        e.clientX !== pointer.current.x || e.clientY !== pointer.current.y;
+      pointer.current = { x: e.clientX, y: e.clientY };
+      if (!moved) return;
+      // The margin is one element: moving down it crosses no line.
+      if (!typing.current && e.target !== e.currentTarget) return;
+      typing.current = false;
+      onMouseOver(e);
+    },
+    [onMouseOver],
+  );
+  /** The body scrolled: the flag would float off its line. */
   const hideOffer = useCallback(() => {
     keepOffer();
     setOffer(caretOffer(editor.view));
@@ -425,42 +631,130 @@ export function RichEditor({
     };
   }, [editor, domRef]);
 
-  // Jump once the note is loaded: `editable` flips on when loading ends.
+  // Jump once the note is loaded: `editable` flips on when loading ends. A
+  // jump is used up the first time it runs, found or not, so a later edit
+  // can't make it fire.
   const jumped = useRef<number | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
   useEffect(() => {
     if (!jumpTo || !editable || jumped.current === jumpTo.seq) return;
-    const pos = posOfLine(editor.state.doc, jumpTo.line);
-    if (pos === null) return;
     jumped.current = jumpTo.seq;
+    onJumped?.(jumpTo.seq);
+    const { doc } = editor.state;
+    const at = jumpTo.lines ? linesAt(doc, jumpTo.lines) : [];
+    const first = at[0];
+    const pos =
+      jumpTo.lines !== undefined
+        ? first === undefined
+          ? null
+          : first + 1
+        : posOfLine(doc, jumpTo.line ?? -1);
+    if (pos === null) return;
     editor.chain().setTextSelection(pos).scrollIntoView().run();
     editor.view.focus();
-  }, [editor, editable, jumpTo, value]);
+    if (at.length === 0) return;
+    const flash = (positions: number[]) => {
+      editor.view.dispatch(editor.state.tr.setMeta(lineFlashKey, positions));
+    };
+    flash(at);
+    clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => {
+      flash([]);
+    }, FLASH_MS);
+  }, [editor, editable, jumpTo, onJumped]);
+  useEffect(
+    () => () => {
+      clearTimeout(flashTimer.current);
+    },
+    [],
+  );
 
   return (
     <>
       <EditorContent
         editor={editor}
         className="shell-body"
-        {...(onLineAction && {
+        {...(onFlag && {
           onMouseOver,
+          onMouseMove,
           onMouseLeave,
           onScroll: hideOffer,
         })}
       />
-      {offer && onLineAction && (
-        <button
+      {offer && onFlag && (
+        <div
           ref={offerRef}
-          type="button"
-          className={`shell-line-add${offer.hover ? " is-shown" : ""}`}
+          className={`shell-line-adds${offer.lines ? "" : " is-flag"}`}
           style={{ top: offer.top, left: offer.left }}
-          onMouseEnter={keepOffer}
-          onMouseLeave={onMouseLeave}
-          onClick={(e) => {
-            pick(offer.el, e.currentTarget.getBoundingClientRect());
-          }}
         >
-          + Action
-        </button>
+          {offer.lines ? (
+            <>
+              {offer.each && offer.each.length > 0 && (
+                <button
+                  type="button"
+                  className={`shell-line-add${offer.hover ? " is-shown" : ""}`}
+                  onMouseEnter={keepOffer}
+                  onMouseLeave={onMouseLeave}
+                  onMouseDown={keepFocus}
+                  onClick={() => {
+                    onEachLine?.(offer.each ?? NO_LINES);
+                    editor.view.focus();
+                  }}
+                >
+                  Each line
+                </button>
+              )}
+              <button
+                type="button"
+                className={`shell-line-add${offer.hover ? " is-shown" : ""}`}
+                onMouseEnter={keepOffer}
+                onMouseLeave={onMouseLeave}
+                onMouseDown={keepFocus}
+                onClick={() => {
+                  onAsOne?.(offer.lines ?? NO_LINES);
+                  editor.view.focus();
+                }}
+              >
+                As one
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className={`shell-line-flag${offer.hover ? " is-shown" : ""}`}
+              aria-label="Action"
+              aria-pressed={offer.remove !== undefined}
+              title={`${offer.remove !== undefined ? "Not an action" : "Make it an action"} (${platformOs === "macos" ? "⌘↵" : "Ctrl+Enter"})`}
+              onMouseEnter={keepOffer}
+              onMouseLeave={onMouseLeave}
+              onMouseDown={keepFocus}
+              onClick={() => {
+                if (offer.remove !== undefined) onRemoveAction?.(offer.remove);
+                else if (offer.text) onFlag(offer.text);
+                // From the keyboard the flag may go with its line: back to writing.
+                editor.view.focus();
+              }}
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                aria-hidden="true"
+              >
+                <path d="M3 15V1.5" />
+                <path
+                  d="M3 2.5h9.5l-2.5 3.5 2.5 3.5H3"
+                  fill={offer.remove !== undefined ? "currentColor" : "none"}
+                />
+              </svg>
+            </button>
+          )}
+        </div>
       )}
       {menu && menu.items.length > 0 && (
         <MentionMenu

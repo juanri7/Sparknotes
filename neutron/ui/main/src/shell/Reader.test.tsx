@@ -50,16 +50,31 @@ function Harness({
   platformOs,
   onOpenRelation,
   jumpTo,
+  onJumped,
   onActionAdded,
   lineActionRef,
+  onToast,
+  removeActionRef,
+  clearActionsRef,
+  findActionsRef,
 }: {
   fake: ShellFake;
   id: string;
   platformOs?: "macos" | "windows";
   onOpenRelation?: (t: RelationTarget) => void;
-  jumpTo?: { noteId: string; line: number; seq: number };
+  jumpTo?: {
+    noteId: string;
+    seq: number;
+    line?: number;
+    lines?: readonly string[];
+  };
   onActionAdded?: () => void;
+  onJumped?: (seq: number) => void;
   lineActionRef?: { current: (() => void) | null };
+  onToast?: (text: string, undo: () => void) => void;
+  removeActionRef?: { current: (() => void) | null };
+  clearActionsRef?: { current: (() => void) | null };
+  findActionsRef?: { current: (() => void) | null };
 }) {
   const cache = useRef(new Map<string, Note>());
   const titleRef = useRef<HTMLInputElement | null>(null);
@@ -75,8 +90,13 @@ function Harness({
       {...(platformOs !== undefined && { platformOs })}
       {...(onOpenRelation && { onOpenRelation })}
       {...(jumpTo && { jumpTo })}
+      {...(onJumped && { onJumped })}
       {...(onActionAdded && { onActionAdded })}
       {...(lineActionRef && { lineActionRef })}
+      {...(onToast && { onToast })}
+      {...(removeActionRef && { removeActionRef })}
+      {...(clearActionsRef && { clearActionsRef })}
+      {...(findActionsRef && { findActionsRef })}
     />
   );
 }
@@ -768,6 +788,108 @@ describe("#tags and @mentions in the body (Wave 4A)", () => {
   });
 });
 
+describe("jumping to an action's lines", () => {
+  const BODY = "intro\nCreate deck:\nintro\nbody\nlast";
+  const flashed = () =>
+    [...body().querySelectorAll(".shell-line-flash")].map(
+      (el) => el.textContent,
+    );
+
+  it("jumping to lines puts the caret on the first and flashes them all", async () => {
+    const n = note(36, "Jump", BODY);
+    const fake = makeShellFake([n]);
+    render(
+      <Harness
+        fake={fake}
+        id={n.id}
+        jumpTo={{
+          noteId: n.id,
+          lines: ["Create deck:", "intro", "body"],
+          seq: 1,
+        }}
+      />,
+    );
+    await tick();
+    const { $from } = editorOf(body()).state.selection;
+    expect($from.parent.textContent).toBe("Create deck:");
+    expect($from.parentOffset).toBe(0);
+    expect(document.activeElement).toBe(body());
+    expect(flashed()).toEqual(["Create deck:", "intro", "body"]);
+    await tick(1099);
+    expect(flashed()).toHaveLength(3);
+    await tick(1);
+    expect(flashed()).toEqual([]);
+  });
+
+  it("opens at the top when the first line is gone", async () => {
+    const n = note(37, "Jump", BODY);
+    const fake = makeShellFake([n]);
+    render(
+      <Harness
+        fake={fake}
+        id={n.id}
+        jumpTo={{ noteId: n.id, lines: ["Gone:", "intro"], seq: 1 }}
+      />,
+    );
+    await tick();
+    expect(flashed()).toEqual([]);
+    expect(editorOf(body()).state.selection.$from.parent.textContent).not.toBe(
+      "Create deck:",
+    );
+  });
+
+  it("a jump that matched nothing doesn't fire later, when an edit makes the line appear", async () => {
+    const n = note(38, "Jump", "intro\nother");
+    const fake = makeShellFake([n]);
+    const onJumped = vi.fn();
+    render(
+      <Harness
+        fake={fake}
+        id={n.id}
+        onJumped={onJumped}
+        jumpTo={{ noteId: n.id, lines: ["Create deck:", "intro"], seq: 1 }}
+      />,
+    );
+    await tick();
+    expect(onJumped).toHaveBeenCalledWith(1);
+    type("intro\nCreate deck:\nintro\nother");
+    await tick();
+    expect(flashed()).toEqual([]);
+    expect(editorOf(body()).state.selection.$from.parent.textContent).not.toBe(
+      "Create deck:",
+    );
+  });
+
+  it("reports a jump once, whether it landed or not", async () => {
+    const n = note(39, "Jump", BODY);
+    const fake = makeShellFake([n]);
+    const onJumped = vi.fn();
+    render(
+      <Harness
+        fake={fake}
+        id={n.id}
+        onJumped={onJumped}
+        jumpTo={{ noteId: n.id, lines: ["Create deck:", "intro"], seq: 4 }}
+      />,
+    );
+    await tick();
+    type(`${BODY}\nmore`);
+    await tick();
+    expect(onJumped.mock.calls).toEqual([[4]]);
+  });
+
+  it("the flash is a fade, and a still tint under reduced motion", () => {
+    const css = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "shell.css"),
+      "utf8",
+    );
+    expect(css).toMatch(/\.shell-line-flash\s*\{[^}]*1100ms ease-out/);
+    expect(css).toMatch(
+      /:root\[data-motion="reduced"\] \.shell-line-flash\s*\{[^}]*animation: none/,
+    );
+  });
+});
+
 describe("the tag ×", () => {
   const MINE = note(3, "Mine", "my words", { tags: ["mine", "ai"] });
 
@@ -810,6 +932,7 @@ describe("line to action (wave 2 E)", () => {
     vi.setSystemTime(new Date(2026, 11, 8, 10, 0));
   });
   const BODY = "Call Bob\n# Plan\n- [ ] a task\n- ask @Lina about #Finance";
+  const SEVERAL_BODY = "Call Bob\n- intro\n- approach";
   /** A line's element, by its text (a decoration's widgets aside). */
   const line = (text: string) => {
     const el = Array.from(body().querySelectorAll("p, h1")).find(
@@ -828,61 +951,78 @@ describe("line to action (wave 2 E)", () => {
     if (!el) throw new Error(`no line ${text}`);
     return el;
   };
-  const addButton = () => screen.queryByRole("button", { name: "+ Action" });
-  const shown = () => addButton()?.classList.contains("is-shown") ?? false;
-  const pop = () => screen.queryByRole("dialog", { name: "Turn into action" });
-  const field = () =>
-    screen.getByRole<HTMLInputElement>("textbox", { name: "Action" });
-  const due = (name: string) => screen.getByRole("radio", { name });
+  const flag = () => screen.queryByRole("button", { name: "Action" });
+  const shown = () => flag()?.classList.contains("is-shown") ?? false;
+  const pressed = () => flag()?.getAttribute("aria-pressed");
   const caretAt = (text: string) => {
     const editor = editorOf(body());
     act(() => {
       editor.commands.setTextSelection(editor.view.posAtDOM(line(text), 0) + 2);
     });
   };
-  const hoverAdd = (text: string) => {
+  const hoverFlag = (text: string) => {
     fireEvent.mouseOver(line(text));
-    fireEvent.click(addButton() as HTMLElement);
+    fireEvent.click(flag() as HTMLElement);
   };
 
-  it("hovering a body line offers + Action at its end; headings and task items get none", async () => {
+  it("hovering a body line shows the flag in the margin; headings and task items get none", async () => {
     const n = note(40, "Lines", BODY);
     await mount(makeShellFake([n]), n.id);
     fireEvent.mouseOver(line("Call Bob"));
     expect(shown()).toBe(true);
+    expect(pressed()).toBe("false");
     fireEvent.mouseOver(line("Plan"));
     expect(shown()).toBe(false);
     fireEvent.mouseOver(line("a task"));
     expect(shown()).toBe(false);
-    hoverAdd("ask @Lina about #Finance");
-    expect(pop()).toBeTruthy();
-    // The line's plain text, chips included.
-    expect(field().value).toBe("ask @Lina about #Finance");
-    expect(document.activeElement).toBe(field());
   });
 
-  // The button sits in the margin past the note's right edge, so the pointer
-  // always leaves the note on its way there.
+  it("clicking the flag makes the line an action at once, never touches the body, and tells the shell", async () => {
+    const n = note(42, "Add", BODY);
+    const fake = makeShellFake([n]);
+    const added = vi.fn();
+    render(<Harness fake={fake} id={n.id} onActionAdded={added} />);
+    await tick();
+    hoverFlag("ask @Lina about #Finance");
+    await tick();
+    // The line's plain text, chips included; the host reads its date.
+    expect(fake.of("actions.create")).toEqual([
+      { noteId: n.id, text: "ask @Lina about #Finance" },
+    ]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(added).toHaveBeenCalledTimes(1);
+    await tick(1000);
+    expect(fake.noteOf(n.id).body).toBe(BODY);
+    expect(bodyText()).toBe(BODY);
+    expect(fake.of("note.update")).toHaveLength(0);
+  });
+
+  // The flag sits in the margin left of the note, so the pointer always leaves
+  // the note on its way there.
   const leaveNote = () => {
     fireEvent.mouseLeave(body().parentElement as HTMLElement, {
       relatedTarget: document.body,
     });
   };
 
-  it("the pointer can cross the margin from a line to + Action and click it", async () => {
+  it("the pointer can cross the margin from a line to the flag and click it", async () => {
     const n = note(43, "Reach", BODY);
-    await mount(makeShellFake([n]), n.id);
+    const fake = makeShellFake([n]);
+    await mount(fake, n.id);
     fireEvent.mouseOver(line("Call Bob"));
     leaveNote();
     expect(shown()).toBe(true);
-    fireEvent.mouseEnter(addButton() as HTMLElement);
+    fireEvent.mouseEnter(flag() as HTMLElement);
     await tick(2000);
     expect(shown()).toBe(true);
-    fireEvent.click(addButton() as HTMLElement);
-    expect(field().value).toBe("Call Bob");
+    fireEvent.click(flag() as HTMLElement);
+    await tick();
+    expect(fake.of("actions.create")).toEqual([
+      { noteId: n.id, text: "Call Bob" },
+    ]);
   });
 
-  it("leaving the note without reaching + Action hides it a moment later", async () => {
+  it("leaving the note without reaching the flag hides it a moment later", async () => {
     const n = note(44, "Away", BODY);
     await mount(makeShellFake([n]), n.id);
     fireEvent.mouseOver(line("Call Bob"));
@@ -891,11 +1031,90 @@ describe("line to action (wave 2 E)", () => {
     expect(shown()).toBe(false);
   });
 
-  it("the button follows the caret too, right after the editor, for the keyboard", async () => {
-    const n = note(41, "Keys", BODY);
+  it("typing hides the flag; moving the mouse brings it back", async () => {
+    const n = note(45, "Typing", BODY);
+    await mount(makeShellFake([n]), n.id);
+    fireEvent.mouseOver(line("Call Bob"));
+    expect(shown()).toBe(true);
+    fireEvent.keyDown(body(), { key: "a" });
+    expect(shown()).toBe(false);
+    fireEvent.mouseOver(line("Call Bob"));
+    expect(shown()).toBe(false);
+    fireEvent.mouseMove(line("Call Bob"), { clientX: 5, clientY: 5 });
+    expect(shown()).toBe(true);
+  });
+
+  it("on its way to a bullet line's flag the pointer crosses the bullet, and the flag stays", async () => {
+    const n = note(49, "Bullets", BODY);
+    await mount(makeShellFake([n]), n.id);
+    const item = line("ask @Lina about #Finance");
+    fireEvent.mouseOver(item);
+    expect(shown()).toBe(true);
+    fireEvent.mouseOver(item.closest("li") as HTMLElement);
+    fireEvent.mouseOver(item.closest("ul") as HTMLElement);
+    expect(shown()).toBe(true);
+  });
+
+  it("the left margin counts as the line beside it, as the pointer moves down it", async () => {
+    const n = note(52, "Margin", BODY);
+    const fake = makeShellFake([n]);
+    await mount(fake, n.id);
+    const { view } = editorOf(body());
+    // jsdom has no layout: the margin's height picks the line beside it.
+    let beside = "Call Bob";
+    view.posAtCoords = () => ({
+      pos: view.posAtDOM(line(beside), 0) + 1,
+      inside: -1,
+      affinity: 1,
+    });
+    const margin = body().parentElement as HTMLElement;
+    fireEvent.mouseOver(margin, { clientX: 5, clientY: 10 });
+    expect(shown()).toBe(true);
+    beside = "ask @Lina about #Finance";
+    fireEvent.mouseMove(margin, { clientX: 5, clientY: 90 });
+    fireEvent.click(flag() as HTMLElement);
+    await tick();
+    expect(fake.of("actions.create")).toEqual([
+      { noteId: n.id, text: "ask @Lina about #Finance" },
+    ]);
+  });
+
+  it("pressing the flag or As one never takes focus from the note", async () => {
+    const n = note(50, "Focus", SEVERAL_BODY);
+    await mount(makeShellFake([n]), n.id);
+    fireEvent.mouseOver(line("Call Bob"));
+    // A mousedown that isn't prevented moves focus to the button.
+    expect(fireEvent.mouseDown(flag() as HTMLElement)).toBe(false);
+    const editor = editorOf(body());
+    act(() => {
+      editor.commands.setTextSelection({
+        from: editor.view.posAtDOM(line("intro"), 0),
+        to: editor.view.posAtDOM(line("approach"), 0) + 3,
+      });
+    });
+    expect(
+      fireEvent.mouseDown(screen.getByRole("button", { name: "As one" })),
+    ).toBe(false);
+  });
+
+  it("the caret's flag pressed from the keyboard hands focus back to the note", async () => {
+    const n = note(51, "Keys back", BODY);
     await mount(makeShellFake([n]), n.id);
     caretAt("Call Bob");
-    const button = addButton();
+    act(() => {
+      flag()?.focus();
+    });
+    fireEvent.click(flag() as HTMLElement);
+    await tick();
+    expect(document.activeElement).toBe(body());
+  });
+
+  it("the flag follows the caret too, right after the editor, for the keyboard", async () => {
+    const n = note(41, "Keys", BODY);
+    const fake = makeShellFake([n]);
+    await mount(fake, n.id);
+    caretAt("Call Bob");
+    const button = flag();
     expect(button).toBeTruthy();
     expect(shown()).toBe(false);
     expect(button?.tabIndex).toBe(0);
@@ -904,83 +1123,312 @@ describe("line to action (wave 2 E)", () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     fireEvent.click(button as HTMLElement);
-    expect(field().value).toBe("Call Bob");
-  });
-
-  it("Add to Actions creates the action, never touches the body, and tells the shell", async () => {
-    const n = note(42, "Add", BODY);
-    const fake = makeShellFake([n]);
-    const added = vi.fn();
-    render(<Harness fake={fake} id={n.id} onActionAdded={added} />);
-    await tick();
-    hoverAdd("Call Bob");
-    expect(due("No date").getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(due("Tomorrow"));
-    expect(due("Tomorrow").getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByLabelText<HTMLInputElement>("Due date").value).toBe(
-      "2026-12-09",
-    );
-    fireEvent.change(field(), { target: { value: "Call Bob back" } });
-    fireEvent.keyDown(field(), { key: "Enter" });
     await tick();
     expect(fake.of("actions.create")).toEqual([
-      { noteId: n.id, text: "Call Bob back", due: "2026-12-09" },
+      { noteId: n.id, text: "Call Bob" },
     ]);
-    expect(pop()).toBeNull();
-    expect(document.activeElement).toBe(body());
-    expect(added).toHaveBeenCalledTimes(1);
-    await tick(1000);
-    expect(fake.noteOf(n.id).body).toBe(BODY);
-    expect(bodyText()).toBe(BODY);
-    expect(fake.of("note.update")).toHaveLength(0);
   });
 
-  it("Next week is next Monday, a typed date wins, and No date sends none", async () => {
-    const n = note(43, "Dates", "Call Bob\nEmail Ann\nBook a room");
+  it("Mod+Enter flags the caret's line, and unflags an action's line", async () => {
+    const n = note(46, "Key", "Call Bob\nPay rent", {
+      meta: {
+        actions: [{ id: "a2", text: "Pay rent", done: false, order: 0 }],
+      },
+    });
+    const fake = makeShellFake([n]);
+    const ref = { current: null as (() => void) | null };
+    render(<Harness fake={fake} id={n.id} lineActionRef={ref} />);
+    await tick();
+    caretAt("Call Bob");
+    act(() => {
+      ref.current?.();
+    });
+    await tick();
+    expect(fake.of("actions.create")).toEqual([
+      { noteId: n.id, text: "Call Bob" },
+    ]);
+    caretAt("Pay rent");
+    act(() => {
+      ref.current?.();
+    });
+    await tick();
+    expect(fake.of("actions.remove")).toEqual([
+      { noteId: n.id, actionId: "a2", removed: true },
+    ]);
+  });
+
+  // ProseMirror claims every Enter, so the shell never hears Mod+Enter typed
+  // in the body: the editor answers it.
+  it("Ctrl+Enter typed in the body flags the caret's line, and unflags an action's line", async () => {
+    const n = note(47, "Typed key", "Call Bob\nPay rent", {
+      meta: {
+        actions: [{ id: "a2", text: "Pay rent", done: false, order: 0 }],
+      },
+    });
     const fake = makeShellFake([n]);
     await mount(fake, n.id);
-    const create = async (text: string, pick: () => void) => {
-      hoverAdd(text);
-      pick();
-      fireEvent.click(screen.getByRole("button", { name: "Add to Actions" }));
-      await tick();
-    };
-    await create("Call Bob", () => {
-      fireEvent.click(due("Next week"));
-    });
-    await create("Email Ann", () => {
-      fireEvent.change(screen.getByLabelText("Due date"), {
-        target: { value: "2027-01-04" },
+    caretAt("Call Bob");
+    fireEvent.keyDown(body(), { key: "Enter", ctrlKey: true });
+    await tick();
+    expect(fake.of("actions.create")).toEqual([
+      { noteId: n.id, text: "Call Bob" },
+    ]);
+    caretAt("Pay rent");
+    fireEvent.keyDown(body(), { key: "Enter", ctrlKey: true });
+    await tick();
+    expect(fake.of("actions.remove")).toEqual([
+      { noteId: n.id, actionId: "a2", removed: true },
+    ]);
+    expect(bodyText()).toBe("Call Bob\nPay rent");
+  });
+
+  it("a shortcut or a lone modifier is not typing: the flag stays", async () => {
+    const n = note(48, "Mods", BODY);
+    await mount(makeShellFake([n]), n.id);
+    fireEvent.mouseOver(line("Call Bob"));
+    fireEvent.keyDown(body(), { key: "Control", ctrlKey: true });
+    fireEvent.keyDown(body(), { key: "c", ctrlKey: true });
+    fireEvent.keyDown(body(), { key: "Shift", shiftKey: true });
+    expect(shown()).toBe(true);
+  });
+
+  const SEVERAL = "Create deck:\n- intro\n- approach";
+  const selectLines = (from: string, to: string) => {
+    const editor = editorOf(body());
+    act(() => {
+      editor.commands.setTextSelection({
+        from: editor.view.posAtDOM(line(from), 0) + 2,
+        to: editor.view.posAtDOM(line(to), 0) + 3,
       });
     });
-    await create("Book a room", () => {
-      fireEvent.click(due("Today"));
-      fireEvent.click(due("No date"));
-    });
-    expect(
-      (fake.of("actions.create") as { due?: string }[]).map((r) => r.due),
-    ).toEqual(["2026-12-14", "2027-01-04", undefined]);
+  };
+
+  const asOne = () => screen.queryByRole("button", { name: "As one" });
+  const eachLine = () => screen.queryByRole("button", { name: "Each line" });
+
+  it("a selection offers Each line and As one", async () => {
+    const n = note(66, "Several", SEVERAL);
+    await mount(makeShellFake([n]), n.id);
+    selectLines("Create deck:", "approach");
+    expect(flag()).toBeNull();
+    const names = screen
+      .getAllByRole("button")
+      .map((b) => b.textContent)
+      .filter((t) => t === "Each line" || t === "As one");
+    expect(names).toEqual(["Each line", "As one"]);
+    expect(eachLine()?.classList.contains("is-shown")).toBe(true);
   });
 
-  it("Esc and Cancel close without a write and give the editor its focus back", async () => {
-    const n = note(44, "Cancel", "Call Bob");
+  it("Each line makes one action per eligible line", async () => {
+    const n = note(67, "Each", "dentist\nturn on tv\n\nfce deck", {
+      meta: { actions: [{ id: "a1", text: "fce deck", done: false }] },
+    });
     const fake = makeShellFake([n]);
     await mount(fake, n.id);
-    for (const close of [
-      () => fireEvent.keyDown(field(), { key: "Escape" }),
-      () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })),
-    ]) {
-      hoverAdd("Call Bob");
-      close();
-      expect(pop()).toBeNull();
-      expect(document.activeElement).toBe(body());
-    }
-    // An empty text adds nothing.
-    hoverAdd("Call Bob");
-    fireEvent.change(field(), { target: { value: "  " } });
-    fireEvent.keyDown(field(), { key: "Enter" });
+    selectLines("dentist", "fce deck");
+    fireEvent.click(eachLine() as HTMLElement);
     await tick();
-    expect(fake.of("actions.create")).toHaveLength(0);
+    await tick();
+    expect(fake.of("actions.create")).toEqual([
+      { noteId: n.id, text: "dentist" },
+      { noteId: n.id, text: "turn on tv" },
+    ]);
+    expect(eachLine()).toBeNull();
+  });
+
+  it("Each line keeps a header's colon, so its line gets the checkbox", async () => {
+    const n = note(70, "Each", "Groceries:\nmilk");
+    const fake = makeShellFake([n]);
+    await mount(fake, n.id);
+    selectLines("Groceries:", "milk");
+    fireEvent.click(eachLine() as HTMLElement);
+    await tick();
+    await tick();
+    expect(fake.of("actions.create")).toEqual([
+      { noteId: n.id, text: "Groceries:" },
+      { noteId: n.id, text: "milk" },
+    ]);
+    await tick(1000);
+    expect(body().querySelectorAll(".shell-line-check")).toHaveLength(2);
+    selectLines("Groceries:", "milk");
+    expect(eachLine()).toBeNull();
+  });
+
+  it("Each line shows the error when a create fails", async () => {
+    const n = note(68, "Each", "Groceries:\nmilk");
+    const fake = makeShellFake([n]);
+    fake.on("actions.create", () => Promise.reject(new Error("disk full")));
+    await mount(fake, n.id);
+    selectLines("Groceries:", "milk");
+    fireEvent.click(eachLine() as HTMLElement);
+    await tick();
+    await tick();
+    expect(screen.getByText("disk full")).toBeTruthy();
+  });
+
+  it("As one makes one action of the lines at once, titled by the first", async () => {
+    const n = note(61, "Several", SEVERAL);
+    const fake = makeShellFake([n]);
+    await mount(fake, n.id);
+    selectLines("Create deck:", "approach");
+    expect(asOne()?.classList.contains("is-shown")).toBe(true);
+    fireEvent.click(asOne() as HTMLElement);
+    await tick();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(fake.of("actions.create")).toEqual([
+      {
+        noteId: n.id,
+        text: "Create deck",
+        lines: ["Create deck:", "intro", "approach"],
+      },
+    ]);
+  });
+
+  it("a selection already sent offers no second As one", async () => {
+    const n = note(64, "Several", SEVERAL);
+    const fake = makeShellFake([n]);
+    fake.on("actions.create", () => new Promise(() => undefined));
+    await mount(fake, n.id);
+    selectLines("Create deck:", "approach");
+    fireEvent.click(asOne() as HTMLElement);
+    await tick();
+    expect(fake.of("actions.create")).toHaveLength(1);
+    expect(asOne()).toBeNull();
+  });
+
+  it("a selection over an existing several-lines action offers no As one", async () => {
+    const n = note(65, "Several", SEVERAL, {
+      meta: {
+        actions: [
+          {
+            id: "a1",
+            text: "Create deck",
+            done: false,
+            lines: ["Create deck:", "intro", "approach"],
+          },
+        ],
+      },
+    });
+    await mount(makeShellFake([n]), n.id);
+    selectLines("Create deck:", "approach");
+    expect(asOne()).toBeNull();
+  });
+
+  it("a task item's line counts as one of the selected lines", async () => {
+    const n = note(63, "Several", "Plan\n- [ ] ship it");
+    const fake = makeShellFake([n]);
+    await mount(fake, n.id);
+    selectLines("Plan", "ship it");
+    fireEvent.click(asOne() as HTMLElement);
+    await tick();
+    expect(fake.of("actions.create")).toEqual([
+      { noteId: n.id, text: "Plan", lines: ["Plan", "ship it"] },
+    ]);
+  });
+
+  it("a selection inside one line keeps the line's own flag", async () => {
+    const n = note(62, "Several", SEVERAL);
+    const fake = makeShellFake([n]);
+    await mount(fake, n.id);
+    selectLines("intro", "intro");
+    expect(shown()).toBe(false);
+    hoverFlag("intro");
+    await tick();
+    expect(fake.of("actions.create")).toEqual([
+      { noteId: n.id, text: "intro" },
+    ]);
+  });
+
+  const DATED = (due?: string) =>
+    note(71, "Dated", "Call Bob\nOther", {
+      meta: {
+        actions: [
+          {
+            id: "a1",
+            text: "Call Bob",
+            done: false,
+            order: 0,
+            ...(due && { due }),
+          },
+        ],
+      },
+    });
+  const chip = () => body().querySelector<HTMLElement>(".shell-line-due");
+
+  it("an undated action's chip reads No date and shows only on hover", async () => {
+    const n = DATED();
+    await mount(makeShellFake([n]), n.id);
+    expect(chip()?.textContent).toBe("No date");
+    expect(chip()?.classList.contains("is-empty")).toBe(true);
+  });
+
+  it("clicking a chip opens Due; a pick sets the date and Remove date clears it", async () => {
+    const n = DATED("2026-12-09");
+    const fake = makeShellFake([n]);
+    await mount(fake, n.id);
+    expect(chip()?.classList.contains("is-empty")).toBe(false);
+    fireEvent.click(chip() as HTMLElement);
+    expect(screen.getByRole("dialog", { name: "Due" })).toBeTruthy();
+    // Tuesday Dec 8: Next week is Monday the 14th.
+    fireEvent.click(screen.getByRole("button", { name: /^Next week/ }));
+    await tick();
+    expect(screen.queryByRole("dialog", { name: "Due" })).toBeNull();
+    // Back to writing.
+    expect(document.activeElement).toBe(body());
+    fireEvent.click(chip() as HTMLElement);
+    fireEvent.click(screen.getByRole("button", { name: "Remove date" }));
+    await tick();
+    expect(fake.of("actions.set_due")).toEqual([
+      { noteId: n.id, actionId: "a1", due: "2026-12-14" },
+      { noteId: n.id, actionId: "a1", due: null },
+    ]);
+  });
+
+  it("the Due menu opens above a chip near the window's bottom, and stays inside the window", async () => {
+    const n = DATED("2026-12-09");
+    await mount(makeShellFake([n]), n.id);
+    const box = (left: number, top: number, w: number, h: number) =>
+      ({
+        left,
+        top,
+        right: left + w,
+        bottom: top + h,
+        width: w,
+        height: h,
+        x: left,
+        y: top,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const spy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.classList.contains("shell-line-due"))
+          return box(900, 740, 80, 20);
+        if (this.classList.contains("pane-due-pop")) return box(0, 0, 230, 270);
+        return box(0, 0, 0, 0);
+      });
+    fireEvent.click(chip() as HTMLElement);
+    const at = (
+      screen.getByRole("dialog", { name: "Due" }).parentElement as HTMLElement
+    ).style;
+    spy.mockRestore();
+    // jsdom's window is 1024 x 768: above the chip, 8px in from the right.
+    expect(at.top).toBe(`${String(740 - 4 - 270)}px`);
+    expect(at.left).toBe(`${String(1024 - 8 - 230)}px`);
+  });
+
+  it("clicking away from the Due menu closes it without pulling focus into the body", async () => {
+    const n = DATED("2026-12-09");
+    await mount(makeShellFake([n]), n.id);
+    fireEvent.click(chip() as HTMLElement);
+    const menu = screen.getByRole("dialog", { name: "Due" });
+    const title = screen.getByLabelText("Note title");
+    fireEvent.blur(document.activeElement as HTMLElement, {
+      relatedTarget: title,
+    });
+    await tick();
+    expect(menu.isConnected).toBe(false);
+    expect(document.activeElement).not.toBe(body());
   });
 
   it("a line that is an action shows its checkbox and due chip; ticking it toggles the action", async () => {
@@ -1005,9 +1453,10 @@ describe("line to action (wave 2 E)", () => {
     expect(body().querySelector(".shell-line-due")?.textContent).toBe(
       "Tomorrow",
     );
-    // The action's line offers no second + Action.
+    // The action's line shows the flag pressed.
     fireEvent.mouseOver(line("Call Bob"));
-    expect(shown()).toBe(false);
+    expect(shown()).toBe(true);
+    expect(pressed()).toBe("true");
 
     caretAt("Other");
     const caret: unknown = editorOf(body()).state.selection.toJSON();
@@ -1025,13 +1474,108 @@ describe("line to action (wave 2 E)", () => {
     expect(fake.of("note.update")).toHaveLength(0);
   });
 
+  it("a several-lines action marks its other lines", async () => {
+    const n = note(47, "Several", "Plan trip\nbook flights\npack\nOther", {
+      meta: {
+        actions: [
+          {
+            id: "a1",
+            text: "Plan trip",
+            done: false,
+            order: 0,
+            lines: ["Plan trip", "book flights", "pack"],
+          },
+        ],
+      },
+    });
+    const fake = makeShellFake([n]);
+    await mount(fake, n.id);
+    expect(body().querySelectorAll(".shell-line-check")).toHaveLength(1);
+    expect(body().querySelectorAll(".shell-line-member")).toHaveLength(2);
+    expect(line("Other").classList.contains("shell-line-member")).toBe(false);
+    // A member line shows no flag: the action's flag is on its first line.
+    fireEvent.mouseOver(line("pack"));
+    expect(shown()).toBe(false);
+  });
+
+  it("a blank line is never an action's member, even when its lines hold an empty one", async () => {
+    const n = note(52, "Blank", "Create deck:\n- intro\n- \n\nOther", {
+      meta: {
+        actions: [
+          {
+            id: "a1",
+            text: "Create deck",
+            done: false,
+            order: 0,
+            lines: ["Create deck:", "intro", ""],
+          },
+        ],
+      },
+    });
+    await mount(makeShellFake([n]), n.id);
+    const members = [...body().querySelectorAll(".shell-line-member")];
+    expect(members.map((m) => m.textContent)).toEqual(["intro"]);
+  });
+
+  it("a done several-lines action marks its members done", async () => {
+    const n = note(50, "Done several", "Plan trip\nbook flights\npack", {
+      meta: {
+        actions: [
+          {
+            id: "a1",
+            text: "Plan trip",
+            done: true,
+            order: 0,
+            lines: ["Plan trip", "book flights", "pack"],
+          },
+        ],
+      },
+    });
+    await mount(makeShellFake([n]), n.id);
+    const members = body().querySelectorAll(".shell-line-member");
+    expect(members).toHaveLength(2);
+    members.forEach((m) => {
+      expect(m.classList.contains("is-done")).toBe(true);
+    });
+    expect(line("Plan trip").classList.contains("is-done")).toBe(true);
+  });
+
+  it("a bulleted several-lines action hides only its first line's bullet", async () => {
+    const n = note(51, "Bulleted", "- Plan trip\n- book flights\n- pack", {
+      meta: {
+        actions: [
+          {
+            id: "a1",
+            text: "Plan trip",
+            done: false,
+            order: 0,
+            lines: ["Plan trip", "book flights", "pack"],
+          },
+        ],
+      },
+    });
+    await mount(makeShellFake([n]), n.id);
+    const items = [...body().querySelectorAll("ul > li")];
+    expect(items.map((li) => li.firstElementChild?.className)).toEqual([
+      "shell-line-action",
+      "shell-line-member",
+      "shell-line-member",
+    ]);
+    // jsdom has no layout: the stylesheet is what hides a bullet, and only for the first line.
+    const css = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "shell.css"),
+      "utf8",
+    );
+    const hide = /ul > li:has\(([^)]*)\)\s*\{[^}]*list-style: none/.exec(css);
+    expect(hide?.[1]).toBe("> .shell-line-action");
+  });
+
   it("an added action decorates its line once the note reloads", async () => {
     const n = note(46, "Loop", "Call Bob\nOther");
     const fake = makeShellFake([n]);
     await mount(fake, n.id);
     expect(screen.queryByRole("checkbox")).toBeNull();
-    hoverAdd("Call Bob");
-    fireEvent.keyDown(field(), { key: "Enter" });
+    hoverFlag("Call Bob");
     await tick();
     await tick();
     expect(
@@ -1039,37 +1583,238 @@ describe("line to action (wave 2 E)", () => {
         .getByRole("checkbox", { name: "Call Bob" })
         .getAttribute("aria-checked"),
     ).toBe("false");
-    expect(body().querySelector(".shell-line-due")?.textContent).toBe(
+    expect(body().querySelector(".shell-line-due.is-empty")?.textContent).toBe(
       "No date",
     );
     expect(bodyText()).toBe("Call Bob\nOther");
   });
 
-  it("a line just added offers no second + Action while it saves", async () => {
+  it("a line just flagged shows no second flag while it saves", async () => {
     const n = note(48, "Twice", "Call Bob\nOther");
     const fake = makeShellFake([n]);
     fake.on("actions.create", () => new Promise(() => undefined));
     await mount(fake, n.id);
-    hoverAdd("Call Bob");
-    fireEvent.keyDown(field(), { key: "Enter" });
+    hoverFlag("Call Bob");
     await tick();
     fireEvent.mouseOver(line("Call Bob"));
     expect(shown()).toBe(false);
     caretAt("Call Bob");
-    expect(addButton()).toBeNull();
+    expect(flag()).toBeNull();
     fireEvent.mouseOver(line("Other"));
     expect(shown()).toBe(true);
   });
 
-  it("a line whose add failed offers + Action again", async () => {
+  it("a line whose flag failed shows the flag again", async () => {
     const n = note(49, "Fails", "Call Bob\nOther");
     const fake = makeShellFake([n]);
     fake.on("actions.create", () => Promise.reject(new Error("disk full")));
     await mount(fake, n.id);
-    hoverAdd("Call Bob");
-    fireEvent.keyDown(field(), { key: "Enter" });
+    hoverFlag("Call Bob");
     await tick();
     fireEvent.mouseOver(line("Call Bob"));
     expect(shown()).toBe(true);
+    expect(pressed()).toBe("false");
+  });
+});
+
+describe("remove and reset actions", () => {
+  const ACTIONS = [
+    { id: "a1", text: "Call Bob", done: false, order: 0 },
+    { id: "a2", text: "Pay rent", done: true, order: 1 },
+  ];
+  const withActions = (n: number, actions: unknown[] = ACTIONS) =>
+    note(n, "Acts", "Call Bob\nplain line\nPay rent", { meta: { actions } });
+  const line = (text: string) => {
+    const el = Array.from(body().querySelectorAll("p")).find(
+      (p) =>
+        Array.from(p.childNodes)
+          .filter(
+            (c) =>
+              !(
+                c instanceof Element &&
+                c.classList.contains("ProseMirror-widget")
+              ),
+          )
+          .map((c) => c.textContent)
+          .join("") === text,
+    );
+    if (!el) throw new Error(`no line ${text}`);
+    return el;
+  };
+  const sent = (fake: ShellFake, command: "actions.remove" | "actions.reset") =>
+    fake.of(command);
+  const clear = () => screen.queryByRole("button", { name: "Clear actions" });
+  const find = () => screen.queryByRole("button", { name: "Find actions" });
+
+  const flag = () => screen.queryByRole("button", { name: "Action" });
+  const shown = () => flag()?.classList.contains("is-shown") ?? false;
+
+  it("hovering an open action's line shows the flag pressed; a done one shows none", async () => {
+    const n = withActions(60);
+    await mount(makeShellFake([n]), n.id);
+    fireEvent.mouseOver(line("Call Bob"));
+    expect(shown()).toBe(true);
+    expect(flag()?.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.mouseOver(line("Pay rent"));
+    expect(shown()).toBe(false);
+    fireEvent.mouseOver(line("plain line"));
+    expect(shown()).toBe(true);
+    expect(flag()?.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("the pressed flag sends actions.remove and Undo sends removed false", async () => {
+    const n = withActions(61);
+    const fake = makeShellFake([n]);
+    const onToast = vi.fn<(text: string, undo: () => void) => void>();
+    render(<Harness fake={fake} id={n.id} onToast={onToast} />);
+    await tick();
+    fireEvent.mouseOver(line("Call Bob"));
+    fireEvent.click(flag() as HTMLElement);
+    await tick();
+    expect(sent(fake, "actions.remove")).toEqual([
+      { noteId: n.id, actionId: "a1", removed: true },
+    ]);
+    expect(onToast).toHaveBeenCalledTimes(1);
+    expect(onToast.mock.calls[0]?.[0]).toBe("Removed");
+    act(() => {
+      onToast.mock.calls[0]?.[1]();
+    });
+    await tick();
+    expect(sent(fake, "actions.remove")[1]).toEqual({
+      noteId: n.id,
+      actionId: "a1",
+      removed: false,
+    });
+  });
+
+  it("a checkbox line that is an action shows the pressed flag, and Remove in the palette", async () => {
+    const n = note(67, "Task", "- [ ] Send invoice\nplain line", {
+      meta: {
+        actions: [
+          {
+            id: "a1",
+            text: "Send invoice",
+            done: false,
+            order: 0,
+            source: "auto",
+          },
+        ],
+      },
+    });
+    const fake = makeShellFake([n]);
+    const remove = { current: null as (() => void) | null };
+    render(<Harness fake={fake} id={n.id} removeActionRef={remove} />);
+    await tick();
+    // Its own box only: no second checkbox and no chip.
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    expect(body().querySelector(".shell-line-due")).toBeNull();
+    const editor = editorOf(body());
+    act(() => {
+      editor.commands.setTextSelection(
+        editor.view.posAtDOM(line("Send invoice"), 0) + 1,
+      );
+    });
+    expect(remove.current).not.toBeNull();
+    fireEvent.mouseOver(line("Send invoice"));
+    expect(flag()?.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(flag() as HTMLElement);
+    await tick();
+    expect(sent(fake, "actions.remove")).toEqual([
+      { noteId: n.id, actionId: "a1", removed: true },
+    ]);
+  });
+
+  it("the top row offers Clear actions while an action is open", async () => {
+    const n = withActions(65);
+    const fake = makeShellFake([n]);
+    fake.on("actions.reset", () => ({ snapshot: "SNAP" }));
+    const onToast = vi.fn<(text: string, undo: () => void) => void>();
+    render(<Harness fake={fake} id={n.id} onToast={onToast} />);
+    await tick();
+    expect(find()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clear actions" }));
+    await tick();
+    expect(sent(fake, "actions.reset")).toEqual([
+      { noteId: n.id, clear: true },
+    ]);
+    expect(onToast.mock.calls[0]?.[0]).toBe("Actions cleared");
+    act(() => {
+      onToast.mock.calls[0]?.[1]();
+    });
+    await tick();
+    expect(sent(fake, "actions.reset")[1]).toEqual({
+      noteId: n.id,
+      restore: "SNAP",
+    });
+  });
+
+  it("the top row offers Find actions when only removed ones are left", async () => {
+    const gone = withActions(63, [
+      { id: "a1", text: "Call Bob", done: false, order: 0, removed: true },
+      { id: "a2", text: "Pay rent", done: true, order: 1 },
+    ]);
+    const fake = makeShellFake([gone]);
+    fake.on("actions.reset", () => ({ snapshot: "SNAP" }));
+    const onToast = vi.fn<(text: string, undo: () => void) => void>();
+    render(<Harness fake={fake} id={gone.id} onToast={onToast} />);
+    await tick();
+    expect(clear()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Find actions" }));
+    await tick();
+    expect(sent(fake, "actions.reset")).toEqual([{ noteId: gone.id }]);
+    expect(onToast.mock.calls[0]?.[0]).toBe("Actions found");
+  });
+
+  it("neither label shows on a note with no actions, or with only done ones", async () => {
+    const none = note(62, "None", "hello");
+    const { unmount } = await mount(makeShellFake([none]), none.id);
+    expect(clear()).toBeNull();
+    expect(find()).toBeNull();
+    unmount();
+    const done = withActions(64, [
+      { id: "a1", text: "Pay rent", done: true, order: 0 },
+    ]);
+    await mount(makeShellFake([done]), done.id);
+    expect(clear()).toBeNull();
+    expect(find()).toBeNull();
+  });
+
+  it("the palette's refs: Remove on an action line only, Clear while an action is open, none in Original", async () => {
+    const n = withActions(66);
+    const fake = makeShellFake([n]);
+    const remove = { current: null as (() => void) | null };
+    const clearRef = { current: null as (() => void) | null };
+    const findRef = { current: null as (() => void) | null };
+    render(
+      <Harness
+        fake={fake}
+        id={n.id}
+        removeActionRef={remove}
+        clearActionsRef={clearRef}
+        findActionsRef={findRef}
+      />,
+    );
+    await tick();
+    const editor = editorOf(body());
+    const caretAt = (text: string) => {
+      act(() => {
+        editor.commands.setTextSelection(
+          editor.view.posAtDOM(line(text), 0) + 1,
+        );
+      });
+    };
+    caretAt("plain line");
+    expect(remove.current).toBeNull();
+    expect(clearRef.current).not.toBeNull();
+    expect(findRef.current).toBeNull();
+    caretAt("Call Bob");
+    expect(remove.current).not.toBeNull();
+    act(() => {
+      remove.current?.();
+    });
+    await tick();
+    expect(sent(fake, "actions.remove")).toEqual([
+      { noteId: n.id, actionId: "a1", removed: true },
+    ]);
   });
 });

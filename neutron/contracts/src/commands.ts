@@ -226,6 +226,8 @@ export const SettingsSchema = z
     // Companion progression (additive; absent is 0 and the default look).
     prestige: PrestigeSchema.optional(),
     murLook: MurLookSchema.optional(),
+    // Actions' click and chime (additive; absent is on).
+    sounds: z.boolean().optional(),
   })
   .meta({ title: "Settings" });
 export type Settings = z.output<typeof SettingsSchema>;
@@ -524,6 +526,8 @@ export const SettingsPatchSchema = z
     // lower than the saved one is refused.
     prestige: PrestigeSchema.optional(),
     murLook: MurLookSchema.optional(),
+    // Actions' click and chime; absent is on.
+    sounds: z.boolean().optional(),
   })
   .meta({ title: "SettingsPatch" });
 
@@ -567,6 +571,8 @@ const ActionItemSchema = z
     noteId: UlidSchema,
     noteTitle: z.string(),
     text: z.string().min(1),
+    // The lines it stands for, when more than one (a several-lines action).
+    lines: z.array(z.string().min(1)).min(2).optional(),
     due: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -577,6 +583,8 @@ const ActionItemSchema = z
     // Local `YYYY-MM-DD`: the item's stored `createdAt`, else the day its
     // note was created.
     createdAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    // The note's colour (its `meta.color`); absent when it has none.
+    color: NoteColorSchema.optional(),
   })
   .meta({ title: "ActionItem" });
 export type ActionItem = z.output<typeof ActionItemSchema>;
@@ -631,12 +639,39 @@ const ActionsCreateRequest = z
   .object({
     noteId: UlidSchema,
     text: z.string().min(1),
+    // The lines it stands for, when more than one (a several-lines action).
+    lines: z.array(z.string().min(1)).min(2).optional(),
     due: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/)
       .optional(),
   })
   .meta({ title: "ActionsCreateRequest" });
+
+// Hide an action (`removed: true`) or bring it back (`false`, Undo). The item
+// stays in the note's meta; the host only flips the flag.
+const ActionsRemoveRequest = z
+  .object({
+    noteId: UlidSchema,
+    actionId: z.string().min(1),
+    removed: z.boolean(),
+  })
+  .meta({ title: "ActionsRemoveRequest" });
+
+// Forget a note's open actions and removals, find them again, and answer with
+// a snapshot of what was there. Sending that snapshot back as `restore` puts
+// it back (Undo). `clear: true` instead removes every open action without
+// finding any again.
+const ActionsResetRequest = z
+  .object({
+    noteId: UlidSchema,
+    restore: z.string().optional(),
+    clear: z.boolean().optional(),
+  })
+  .meta({ title: "ActionsResetRequest" });
+const ActionsResetValue = z
+  .object({ snapshot: z.string() })
+  .meta({ title: "ActionsResetValue" });
 
 // Task 21 (CAP-16/FR-36): export in the documented open format.
 // Format spec: neutron/EXPORT-FORMAT.md. Secrets are never exported.
@@ -875,6 +910,8 @@ export const CommandRegistry = {
   "actions.reorder": entry(ActionsReorderRequest, ActionItemSchema),
   "actions.set_due": entry(ActionsSetDueRequest, ActionItemSchema),
   "actions.create": entry(ActionsCreateRequest, ActionItemSchema),
+  "actions.remove": entry(ActionsRemoveRequest, ActionItemSchema),
+  "actions.reset": entry(ActionsResetRequest, ActionsResetValue),
   // Export (task 21, CAP-16/FR-36): documented open format. Notes →
   // Markdown + YAML frontmatter (one file per note); app data →
   // manifest.json. Secrets are NEVER exported (see neutron/EXPORT-FORMAT.md).

@@ -34,6 +34,9 @@ export type CommandId =
   | "list"
   | "editor"
   | "line.action"
+  | "line.remove_action"
+  | "note.clear_actions"
+  | "note.find_actions"
   | "go.actions"
   | "go.companion"
   | "settings"
@@ -135,6 +138,28 @@ export const COMMANDS: readonly Command[] = [
   {
     id: "line.action",
     title: "Turn line into action",
+    // Flags or unflags the caret's line, like the flag in its margin.
+    keys: ["Mod+Enter"],
+    icon: "actions",
+    palette: "note",
+  },
+  {
+    id: "line.remove_action",
+    title: "Remove action",
+    keys: [],
+    icon: "actions",
+    palette: "note",
+  },
+  {
+    id: "note.clear_actions",
+    title: "Clear actions",
+    keys: [],
+    icon: "actions",
+    palette: "note",
+  },
+  {
+    id: "note.find_actions",
+    title: "Find actions",
     keys: [],
     icon: "actions",
     palette: "note",

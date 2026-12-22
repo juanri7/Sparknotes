@@ -265,6 +265,18 @@ identifier = "allow-actions-create"
 description = "Allow the actions_create command (actions.create). Main window only."
 commands.allow = ["actions_create"]
 
+# Hide or bring back an action (actions.remove). Main window only.
+[[permission]]
+identifier = "allow-actions-remove"
+description = "Allow the actions_remove command (actions.remove). Main window only."
+commands.allow = ["actions_remove"]
+
+# Forget a note's open actions and find them again, or Undo it (actions.reset). Main window only.
+[[permission]]
+identifier = "allow-actions-reset"
+description = "Allow the actions_reset command (actions.reset). Main window only."
+commands.allow = ["actions_reset"]
+
 [[permission]]
 identifier = "allow-export-run"
 description = "Allow the export_run command (export.run). Main window only."
@@ -353,6 +365,8 @@ permissions = [
   "allow-actions-reorder",
   "allow-actions-set-due",
   "allow-actions-create",
+  "allow-actions-remove",
+  "allow-actions-reset",
   "allow-bench-marker",
   "allow-bench-marker-data",
 ]

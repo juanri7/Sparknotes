@@ -20,6 +20,7 @@ import { useAccessibilityPolling } from "../useAccessibilityPolling.js";
 import type { SettingsPatch } from "./appearance.js";
 import { Footer, Keycap, hotkeyLabel } from "./chrome.js";
 import type { SettingsPane } from "./SettingsFrame.js";
+import { SWEEP } from "./sweep.js";
 
 type Step = "welcome" | "startup" | "hotkey" | "openkey" | "finale";
 
@@ -30,9 +31,6 @@ type SweepModule = typeof import("./vendor/liquid-glass/glass-sweep");
 
 /** The page turns within about a second; past this the finale ends anyway. */
 const SWEEP_SAFETY_MS = 4000;
-
-/** The sweep's colours, deep to pale (Mur's reds). */
-const MUR_SWEEP = ["#7a1206", "#e3301c", "#ff8a6b", "#ffe2d6"] as const;
 
 /** Stored across `system.restart` so S17 onboarding resumes on the hotkey step. */
 const RESUME_STEP_KEY = "neutron.firstrun.resumeStep";
@@ -319,7 +317,7 @@ export function FirstRun({
         }
         const played = m.sweepPage({
           ...m.sweepFrom(el, "center"),
-          colors: MUR_SWEEP,
+          colors: SWEEP.mur,
           // Nothing to wait on: a short lean, then the wave.
           tune: { gather: 250, snap: 200, run: 1400 },
           work: Promise.resolve(),

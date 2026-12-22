@@ -15,10 +15,11 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { CommandError } from "@neutron/contracts";
+import { CommandError, type Note } from "@neutron/contracts";
 import { COLORS } from "@neutron/ui-companion";
 import { editorOf, markdownOf, typeMarkdown } from "../editor/testing.js";
 import { dateSlot, dayHeader } from "./format.js";
+import { TOAST_ACTION_MS } from "./chrome.js";
 import { MainRootV2 } from "./MainRootV2.js";
 import {
   defaultSettings,
@@ -588,6 +589,205 @@ describe("the list", () => {
     expect(selected()?.textContent).toContain("Third");
   });
 
+  describe("collapsible day groups", () => {
+    // Third today, Second and First each on a day of their own.
+    const now = new Date().toISOString();
+    const third = note(3, "Third", "gamma body", {
+      createdAt: now,
+      updatedAt: now,
+    });
+    const second = note(2, "Second", "beta body", {
+      createdAt: "2020-01-02T12:00:00.000Z",
+    });
+    const first = note(1, "First", "alpha body", {
+      createdAt: "2020-01-01T12:00:00.000Z",
+    });
+    const mountDays = () =>
+      mount(makeShellFake([first, second, third], defaultSettings()));
+    const head = (n: Note) =>
+      [...document.querySelectorAll<HTMLElement>(".shell-day")].find((d) =>
+        d.textContent.includes(dayHeader(n.createdAt)),
+      ) as HTMLElement;
+    const titles = () =>
+      screen.getAllByRole("option").map((o) => o.textContent);
+
+    it("clicking a day header hides that day's notes, and a second click shows them again", async () => {
+      await mountDays();
+      fireEvent.click(head(second));
+      expect(titles()).toHaveLength(2);
+      expect(screen.queryByRole("option", { name: /Second/ })).toBeNull();
+      // The header stays, with its full count; the selection stays put.
+      expect(head(second).querySelector(".shell-day-count")?.textContent).toBe(
+        "1",
+      );
+      expect(selected()?.textContent).toContain("Third");
+      fireEvent.click(head(second));
+      expect(titles()).toHaveLength(3);
+    });
+
+    it("← collapses the selected note's day and selects the next visible note", async () => {
+      await mountDays();
+      press("ArrowDown");
+      expect(selected()?.textContent).toContain("Second");
+      press("ArrowLeft");
+      expect(screen.queryByRole("option", { name: /Second/ })).toBeNull();
+      expect(selected()?.textContent).toContain("First");
+      // The last day has nothing after it: the previous visible note takes the selection.
+      press("ArrowLeft");
+      expect(titles()).toHaveLength(1);
+      expect(selected()?.textContent).toContain("Third");
+      // Folding the only visible day leaves nothing selected, and nothing re-opens.
+      press("ArrowLeft");
+      expect(screen.queryAllByRole("option")).toHaveLength(0);
+      expect(head(third)).toBeTruthy();
+    });
+
+    it("↑/↓ and Home/End skip the hidden rows", async () => {
+      await mountDays();
+      fireEvent.click(head(second));
+      press("ArrowDown");
+      expect(selected()?.textContent).toContain("First");
+      press("ArrowUp");
+      expect(selected()?.textContent).toContain("Third");
+      press("End");
+      expect(selected()?.textContent).toContain("First");
+      fireEvent.click(head(first));
+      expect(selected()?.textContent).toContain("Third");
+      press("End");
+      expect(selected()?.textContent).toContain("Third");
+    });
+
+    it("→ on the note after a collapsed day expands it; anywhere else it does nothing", async () => {
+      await mountDays();
+      press("ArrowRight");
+      expect(titles()).toHaveLength(3);
+      press("ArrowDown");
+      press("ArrowLeft"); // folds Second's day; First is selected
+      expect(titles()).toHaveLength(2);
+      press("ArrowRight");
+      expect(titles()).toHaveLength(3);
+      expect(selected()?.textContent).toContain("First");
+    });
+
+    it("a capture into a folded Today opens that day", async () => {
+      const fake = await mountDays();
+      fireEvent.click(head(third));
+      expect(titles()).toHaveLength(2);
+      let made = "";
+      await act(async () => {
+        made = (await fake.host.invoke("note.create", { body: "fresh" })).id;
+      });
+      await waitFor(() => {
+        expect(titles()).toHaveLength(4);
+      });
+      expect(document.getElementById(`shell-note-${made}`)).toBeTruthy();
+      expect(screen.getByRole("option", { name: /Third/ })).toBeTruthy();
+    });
+
+    it("selecting a note in a collapsed day expands it", async () => {
+      const fake = makeShellFake([first, second, third], defaultSettings());
+      fake.on("actions.list", () => ({
+        groups: {
+          overdue: [],
+          dueSoon: [],
+          later: [],
+          undated: [
+            {
+              id: "a-first",
+              noteId: first.id,
+              noteTitle: "First",
+              text: "Do the first thing",
+              done: false,
+              order: 0,
+              createdAt: "2026-12-01",
+            },
+          ],
+        },
+        done: [],
+      }));
+      await mount(fake);
+      fireEvent.click(head(first));
+      expect(titles()).toHaveLength(2);
+      press("g");
+      press("a");
+      fireEvent.doubleClick(await screen.findByTitle("From First"));
+      await waitFor(() => {
+        expect(titles()).toHaveLength(3);
+      });
+      expect(selected()?.textContent).toContain("First");
+    });
+
+    it("search results ignore collapse, and ←/→ leave them be", async () => {
+      await mountDays();
+      fireEvent.click(head(first));
+      expect(titles()).toHaveLength(2);
+      const field = screen.getByRole<HTMLInputElement>("textbox", {
+        name: "Search notes",
+      });
+      fireEvent.change(field, { target: { value: "alpha" } });
+      await waitFor(() => {
+        expect(titles()).toHaveLength(1);
+        expect(selected()?.textContent).toContain("First");
+      });
+      expect(document.querySelectorAll(".shell-day")).toHaveLength(0);
+      press("ArrowLeft", {}, listbox());
+      press("ArrowRight", {}, listbox());
+      expect(titles()).toHaveLength(1);
+      expect(selected()?.textContent).toContain("First");
+    });
+    describe("a search and a folded day", () => {
+      // First and Second both match "alpha"; the results open on First.
+      const twin = note(2, "Second", "alpha beta", {
+        createdAt: second.createdAt,
+      });
+      const searchAlpha = async () => {
+        await mount(makeShellFake([first, twin, third], defaultSettings()));
+        fireEvent.click(head(first));
+        expect(titles()).toHaveLength(2);
+        fireEvent.change(
+          screen.getByRole<HTMLInputElement>("textbox", {
+            name: "Search notes",
+          }),
+          { target: { value: "alpha" } },
+        );
+        await waitFor(() => {
+          expect(titles()).toHaveLength(2);
+          expect(selected()?.textContent).toContain("First");
+        });
+      };
+      const clearSearch = async () => {
+        fireEvent.change(
+          screen.getByRole<HTMLInputElement>("textbox", {
+            name: "Search notes",
+          }),
+          { target: { value: "" } },
+        );
+        await waitFor(() => {
+          expect(document.querySelectorAll(".shell-day").length).toBe(3);
+        });
+      };
+
+      it("clearing the search leaves the day folded when the selection is outside it", async () => {
+        await searchAlpha();
+        press("ArrowDown", {}, listbox()); // on Second, no pick of First
+        expect(selected()?.textContent).toContain("Second");
+        await clearSearch();
+        expect(selected()?.textContent).toContain("Second");
+        expect(titles()).toHaveLength(2);
+        expect(screen.queryByRole("option", { name: /First/ })).toBeNull();
+      });
+
+      it("a note you leave the search on opens its day", async () => {
+        await searchAlpha();
+        await clearSearch();
+        await waitFor(() => {
+          expect(titles()).toHaveLength(3);
+        });
+        expect(selected()?.textContent).toContain("First");
+      });
+    });
+  });
+
   it("the reader follows the selection", async () => {
     await mount();
     await waitFor(() => {
@@ -1114,7 +1314,7 @@ describe("the other destinations and panes, through the shell", () => {
     await mount(fake);
     press("g");
     press("a");
-    fireEvent.click(await screen.findByRole("button", { name: "Second" }));
+    fireEvent.doubleClick(await screen.findByTitle("From Second"));
     expect(rail("Inbox").getAttribute("aria-current")).toBe("page");
     await waitFor(() => {
       expect(selected()?.textContent).toContain("Second");
@@ -1207,7 +1407,7 @@ describe("AUDIT-22: navigation under active search and off-page deletion", () =>
     // Go to Actions and jump to FIRST (filtered out by "beta").
     press("g");
     press("a");
-    fireEvent.click(await screen.findByRole("button", { name: "First" }));
+    fireEvent.doubleClick(await screen.findByTitle("From First"));
 
     expect(rail("Inbox").getAttribute("aria-current")).toBe("page");
     expect(
@@ -1252,7 +1452,7 @@ describe("AUDIT-22: navigation under active search and off-page deletion", () =>
 
     press("g");
     press("a");
-    fireEvent.click(await screen.findByRole("button", { name: "Off-page" }));
+    fireEvent.doubleClick(await screen.findByTitle("From Off-page"));
     expect(rail("Inbox").getAttribute("aria-current")).toBe("page");
 
     // Off-page note is deleted before it ever appears in notes.notes.
@@ -1433,7 +1633,7 @@ describe("AUDIT-25: lifted hotkey/update events and scoped delete undo", () => {
     const fake = makeShellFake([FIRST, SECOND, THIRD], defaultSettings());
     await mount(fake);
 
-    // Delete THIRD -> selection moves to SECOND, sticky Undo toast is up.
+    // Delete THIRD -> selection moves to SECOND, Undo toast is up.
     press("Backspace", mod);
     await screen.findByText("Deleted 'Third'.");
     const body = await screen.findByLabelText("Note body");
@@ -1456,7 +1656,7 @@ describe("AUDIT-25: lifted hotkey/update events and scoped delete undo", () => {
       expect(selected()?.textContent).toContain("Third");
     });
 
-    // Also verify clicking the sticky Undo toast button works after editing another note.
+    // Also verify clicking the Undo toast button works after editing another note.
     press("Backspace", mod);
     await screen.findByText("Deleted 'Third'.");
     await waitFor(() => {
@@ -1652,7 +1852,7 @@ describe("note colors through the shell (F4–F7)", () => {
 
     press("g");
     press("a");
-    fireEvent.click(await screen.findByRole("button", { name: "Standup" }));
+    fireEvent.doubleClick(await screen.findByTitle("From Standup"));
     await waitFor(() => {
       expect(screen.getAllByRole("option")).toHaveLength(3);
     });
@@ -1840,5 +2040,73 @@ describe("note colors through the shell (F4–F7)", () => {
     });
     press("1", mod);
     await colorButton("Orange");
+  });
+});
+
+describe("Clear, Find and Remove undo with Ctrl+Z after their message leaves", () => {
+  const ACT = note(4, "Acts", "Call Bob\nplain line", {
+    meta: { actions: [{ id: "a1", text: "Call Bob", done: false, order: 0 }] },
+  });
+
+  it("Ctrl+Z takes back Clear once its message is gone, and leaves an older Delete alone", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const fake = makeShellFake([FIRST, SECOND, THIRD, ACT]);
+      fake.on("actions.reset", () => ({ snapshot: "SNAP" }));
+      await mount(fake);
+      // An older Delete: THIRD, from the second row; then back up onto ACT.
+      press("ArrowDown");
+      press("Backspace", mod);
+      await screen.findByText("Deleted 'Third'.");
+      press("ArrowUp");
+      await waitFor(() => {
+        expect(selected()?.textContent).toContain("Acts");
+      });
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Clear actions" }),
+      );
+      await screen.findByText("Actions cleared");
+      act(() => {
+        vi.advanceTimersByTime(TOAST_ACTION_MS * 2);
+      });
+      expect(screen.queryByText("Actions cleared")).toBeNull();
+
+      press("1", mod);
+      press("z", mod);
+      await waitFor(() => {
+        expect(fake.of("actions.reset")).toEqual([
+          { noteId: ACT.id, clear: true },
+          { noteId: ACT.id, restore: "SNAP" },
+        ]);
+      });
+      expect(fake.of("note.restore")).toHaveLength(0);
+
+      // One entry, one undo: the next Ctrl+Z reaches the Delete.
+      press("z", mod);
+      await waitFor(() => {
+        expect(fake.of("note.restore")).toEqual([{ id: THIRD.id }]);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the message's Undo and Ctrl+Z don't both run one change", async () => {
+    const fake = makeShellFake([FIRST, SECOND, THIRD, ACT]);
+    fake.on("actions.reset", () => ({ snapshot: "SNAP" }));
+    await mount(fake);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Clear actions" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => {
+      expect(fake.of("actions.reset")).toHaveLength(2);
+    });
+    press("1", mod);
+    press("z", mod);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(fake.of("actions.reset")).toHaveLength(2);
   });
 });

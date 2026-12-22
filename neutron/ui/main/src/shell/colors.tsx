@@ -40,7 +40,8 @@ export function colorName(key: NoteColor, names?: ColorNames): string {
 /** A color's paint, the design token. */
 export const colorVar = (key: NoteColor): string => `var(--note-${key})`;
 
-function Swatch({ color }: { color?: NoteColor | undefined }) {
+/** A colour's round dot, or a hollow ring for none. */
+export function Swatch({ color }: { color?: NoteColor | undefined }) {
   return (
     <span
       className={`shell-swatch${color ? "" : " shell-swatch-none"}`}

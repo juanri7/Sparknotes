@@ -6,6 +6,7 @@
  * naming a command:
  *
  *   ↑ ↓ Home End   move in the list            Enter   open (the editor)
+ *   ← →            fold / unfold the selected note's day
  *   Esc            close the topmost thing: a toast, Settings, the search,
  *                  the editor (back to the list)
  *   ↓ or Enter     from the search field, go to the results
@@ -40,6 +41,9 @@ export type ShellAction =
   | { type: "cmd"; id: CommandId }
   | { type: "move"; to: "up" | "down" | "first" | "last" }
   | { type: "open" }
+  /** ← folds the selected note's day; → opens the folded day just above it. */
+  | { type: "fold" }
+  | { type: "unfold" }
   | { type: "back" }
   /** A chord leader (`G`) was pressed: its second key is the next keydown. */
   | { type: "chord"; leader: string };
@@ -89,6 +93,8 @@ export function resolveShellKey(
     if (e.key === "ArrowUp") return { type: "move", to: "up" };
     if (e.key === "Home") return { type: "move", to: "first" };
     if (e.key === "End") return { type: "move", to: "last" };
+    if (e.key === "ArrowLeft") return { type: "fold" };
+    if (e.key === "ArrowRight") return { type: "unfold" };
     if (e.key === "Enter") return { type: "open" };
   }
   return null;

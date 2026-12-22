@@ -356,6 +356,23 @@
   font: var(--type-status-label);
   letter-spacing: var(--tracking-status-label);
   text-transform: uppercase;
+  cursor: pointer;
+}
+/* The fold marker: a chevron down while the day is open, turned right once folded. */
+.shell-day-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.shell-day-chevron {
+  width: 0.4em;
+  height: 0.4em;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-0.12em) rotate(45deg);
+}
+.shell-day-folded .shell-day-chevron {
+  transform: rotate(-45deg);
 }
 .shell-day-count {
   color: var(--ink-muted);
@@ -720,7 +737,9 @@
 .shell-body {
   flex: 1;
   min-height: 0;
-  margin-top: var(--space-5);
+  /* The gutter is part of the body, so hovering beside a line shows its flag. */
+  margin: var(--space-5) 0 0 calc(-1 * var(--layout-reader-gutter));
+  padding-left: var(--layout-reader-gutter);
   overflow-y: auto;
 }
 .shell-body-input {
@@ -812,16 +831,26 @@
 }
 
 /*
- * Wave 2 E, line to action. "+ Action" sits in the gutter at the end of the
- * hovered line (fixed, so the body's scroller can't clip it); for the caret's
- * line it is there but shows only on keyboard focus. An action's line gets a
- * square checkbox before it and its due chip after it.
+ * Wave 2 E, line to action. The flag sits in the margin left of the hovered
+ * line (fixed, so the body's scroller can't clip it); for the caret's line it
+ * is there but shows only on keyboard focus. A selection across lines gets
+ * "Each line" and "As one" at its end. An action's line gets a square
+ * checkbox before it and its due chip after it.
  */
-.shell-line-add {
+.shell-line-adds {
   position: fixed;
   z-index: 5;
-  height: 26px;
+  display: flex;
+  gap: var(--space-1);
   margin-left: var(--space-3);
+  pointer-events: none;
+}
+.shell-line-adds.is-flag {
+  margin-left: 0;
+  transform: translateX(calc(-100% - var(--space-2)));
+}
+.shell-line-add {
+  height: 26px;
   padding: 0 var(--space-2);
   background: var(--surface-1);
   border: var(--rule-w) solid var(--ink);
@@ -835,6 +864,29 @@
 }
 .shell-line-add.is-shown,
 .shell-line-add:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.shell-line-flag {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  opacity: 0;
+  pointer-events: none;
+  cursor: pointer;
+  transition: opacity var(--motion-spring-snap) ease-out;
+}
+.shell-line-flag.is-shown {
+  opacity: 0.35;
+  pointer-events: auto;
+}
+.shell-line-flag.is-shown:hover,
+.shell-line-flag:focus-visible {
   opacity: 1;
   pointer-events: auto;
 }
@@ -868,79 +920,104 @@
 .shell-line-action.is-done {
   color: var(--ink-muted);
 }
+/*
+ * On a bulleted first line the checkbox sits where the bullet was: the marker
+ * is hidden and the box is pulled into its space, so the text doesn't move.
+ * The other lines keep their bullets.
+ */
+.shell-body-input ul > li:has(> .shell-line-action) {
+  list-style: none;
+}
+.shell-body-input ul > li > .shell-line-action > .shell-line-check {
+  margin-left: -1.5em;
+  margin-right: calc(1.5em - 16px);
+  font-size: inherit;
+}
+/* The other lines of a several-lines action: a quiet bar under the checkbox, left of any bullet. */
+.shell-line-member {
+  position: relative;
+  padding-left: calc(16px + var(--space-2));
+}
+.shell-line-member::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--line);
+}
+.shell-body-input li > .shell-line-member {
+  padding-left: 0;
+}
+.shell-body-input li > .shell-line-member::before {
+  left: calc(3px - 1.5em);
+}
+.shell-line-member.is-done {
+  color: var(--ink-muted);
+}
+/* Jumping to an action from the Actions page: its lines light up, held, then fade. */
+.shell-line-flash {
+  animation: shell-line-flash 1100ms ease-out forwards;
+}
+@keyframes shell-line-flash {
+  0%,
+  30% {
+    background: var(--flash);
+  }
+  100% {
+    background: transparent;
+  }
+}
 .shell-line-due {
   margin-left: var(--space-2);
   padding: 1px 6px;
+  background: none;
   border: var(--rule-w) solid var(--ink);
+  border-radius: 0;
   color: var(--ink);
   font: var(--type-label-mono);
   white-space: nowrap;
   user-select: none;
+  cursor: pointer;
 }
-/* The popover: the context menu's flat surface and 2px rule. */
-.shell-line-pop {
+/* An undated action's chip waits for the pointer on its line. */
+.shell-line-due.is-empty {
+  border-color: var(--line);
+  color: var(--ink-muted);
+  opacity: 0;
+  transition: opacity var(--motion-spring-snap) ease-out;
+}
+.shell-line-action:hover .shell-line-due.is-empty {
+  opacity: 1;
+}
+/* The chip's date menu: the Actions page's, under the chip. */
+.shell-line-due-pop {
   position: fixed;
   z-index: 20;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  width: 320px;
-  padding: var(--space-3) var(--space-4) var(--space-4);
-  background: var(--surface-1);
-  border: var(--rule-w) solid var(--rule);
 }
-.shell-line-pop .shell-status-label {
-  color: var(--ink-muted);
-}
-.shell-line-pop input {
-  height: 34px;
-  padding: 0;
-  background: none;
-  border: 0;
-  border-bottom: var(--rule-field-w) solid var(--rule-field);
-  border-radius: 0;
-  color: var(--ink);
-  font: var(--type-button);
-}
-.shell-line-pop input:focus-visible {
-  outline: none;
-  border-bottom-color: var(--accent);
-}
-.shell-line-pop-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-.shell-line-pop-chip {
-  height: 28px;
-  padding: 0 var(--space-3);
-  background: var(--surface-1);
-  border: var(--rule-w) solid var(--line);
-  color: var(--ink);
-  font: var(--type-hint);
-  font-weight: 600;
-}
-.shell-line-pop-chip[aria-checked="true"] {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--surface-1);
-}
-.shell-line-pop-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  margin-top: var(--space-2);
-}
-.shell-line-pop .shell-button-primary:disabled {
-  opacity: 0.4;
+.shell-line-due-pop .pane-due-pop {
+  top: 0;
+  right: auto;
+  left: 0;
 }
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion="full"]) .shell-line-add {
+  :root:not([data-motion="full"])
+    :is(.shell-line-add, .shell-line-flag, .shell-line-due) {
     transition: none;
   }
+  :root:not([data-motion="full"]) .shell-line-flash {
+    animation: none;
+    background: var(--flash);
+  }
 }
-:root[data-motion="reduced"] .shell-line-add {
+:root[data-motion="reduced"]
+  :is(.shell-line-add, .shell-line-flag, .shell-line-due) {
   transition: none;
+}
+:root[data-motion="reduced"] .shell-line-flash {
+  animation: none;
+  background: var(--flash);
 }
 
 /* Wave 4A: `#tag` / `@mention` chips are ink on a hairline, mono, square. */

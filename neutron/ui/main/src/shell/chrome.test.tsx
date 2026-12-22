@@ -12,6 +12,7 @@ import {
   Banner,
   Footer,
   Rail,
+  TOAST_ACTION_MS,
   TOAST_MS,
   Toast,
   hotkeyLabel,
@@ -138,7 +139,28 @@ describe("toast", () => {
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
-  it("one with an action stays until dismissed, and the action dismisses it", () => {
+  it("a message with Undo leaves after 8 s", () => {
+    const onDismiss = vi.fn();
+    render(
+      <Toast
+        toast={toast({
+          text: "Deleted X.",
+          action: { label: "Undo", run: vi.fn() },
+        })}
+        onDismiss={onDismiss}
+      />,
+    );
+    act(() => {
+      vi.advanceTimersByTime(TOAST_ACTION_MS - 1);
+    });
+    expect(onDismiss).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("a message with Undo stays while hovered, and Undo dismisses it", () => {
     const onDismiss = vi.fn();
     const run = vi.fn();
     render(
@@ -147,8 +169,9 @@ describe("toast", () => {
         onDismiss={onDismiss}
       />,
     );
+    fireEvent.mouseEnter(screen.getByRole("status"));
     act(() => {
-      vi.advanceTimersByTime(TOAST_MS * 5);
+      vi.advanceTimersByTime(TOAST_ACTION_MS * 5);
     });
     expect(onDismiss).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));

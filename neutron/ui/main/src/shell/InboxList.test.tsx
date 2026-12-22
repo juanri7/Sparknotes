@@ -16,6 +16,7 @@ import {
 import { useRef } from "react";
 import type { ColorNames, Note, NoteColor } from "@neutron/contracts";
 import { InboxList } from "./InboxList.js";
+import { dayOf } from "./format.js";
 import { dayHeight, rowHeight, type Density } from "./rows.js";
 import { note } from "./testHost.js";
 
@@ -44,6 +45,8 @@ const many = (n: number, extra: Partial<Note> = {}): Note[] =>
     note(i + 1, `Note ${String(i)}`, `body ${String(i)}`, extra),
   );
 
+const NONE: ReadonlySet<number> = new Set();
+
 function List(props: {
   notes: Note[];
   selectedId?: string | null;
@@ -51,6 +54,9 @@ function List(props: {
   step?: number;
   hasMore?: boolean;
   visible?: boolean;
+  ranked?: boolean;
+  folded?: ReadonlySet<number>;
+  onFold?: (day: number) => void;
   loadMore?: () => void;
   onSelect?: (id: string) => void;
   onOpen?: (id: string) => void;
@@ -67,6 +73,9 @@ function List(props: {
       hasMore={props.hasMore ?? false}
       loadingMore={false}
       {...(props.visible !== undefined && { visible: props.visible })}
+      {...(props.ranked && { ranked: true })}
+      folded={props.folded ?? NONE}
+      onFold={props.onFold ?? (() => {})}
       onSelect={props.onSelect ?? (() => {})}
       onOpen={props.onOpen ?? (() => {})}
       {...(props.onColor && { onColor: props.onColor })}
@@ -410,6 +419,50 @@ describe("day groups (F1)", () => {
     const today = days().find((d) => header(d)[0] === "Today");
     expect(today?.style.position).toBe("sticky");
     expect(today?.style.transform).toBe("");
+  });
+
+  describe("folded days", () => {
+    const todayKey = dayOf(dated[0]?.createdAt ?? "");
+
+    it("a folded day drops its rows but keeps its header and its full count", async () => {
+      render(<List notes={dated} folded={new Set([todayKey])} />);
+      await waitFor(() => {
+        expect(rows().length).toBe(3);
+      });
+      expect(days().map(header)).toEqual([
+        ["Today", "2"],
+        ["Yesterday", "1"],
+        ["Sat, Dec 5", "1"],
+        ["Fri, Dec 5, 2025", "1"],
+      ]);
+      expect(days()[0]?.classList.contains("shell-day-folded")).toBe(true);
+      expect(days()[1]?.classList.contains("shell-day-folded")).toBe(false);
+      // Headers stay out of the a11y tree; the keyboard path is the arrows.
+      expect(days()[0]?.getAttribute("aria-hidden")).toBe("true");
+    });
+
+    it("clicking a header asks to fold its day, without taking focus from the list", async () => {
+      const onFold = vi.fn();
+      render(<List notes={dated} onFold={onFold} />);
+      await waitFor(() => {
+        expect(days().length).toBe(4);
+      });
+      const yesterday = days()[1] as HTMLElement;
+      // A prevented mousedown leaves focus where it is (fireEvent returns false).
+      expect(fireEvent.mouseDown(yesterday)).toBe(false);
+      fireEvent.click(yesterday);
+      expect(onFold).toHaveBeenCalledExactlyOnceWith(
+        dayOf(dated[2]?.createdAt ?? ""),
+      );
+    });
+
+    it("search results ignore folding", async () => {
+      render(<List notes={dated} folded={new Set([todayKey])} ranked />);
+      await waitFor(() => {
+        expect(rows().length).toBe(5);
+      });
+      expect(days()).toHaveLength(0);
+    });
   });
 });
 

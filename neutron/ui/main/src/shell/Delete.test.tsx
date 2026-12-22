@@ -251,7 +251,7 @@ describe("undo", () => {
     });
   });
 
-  it("the toast stays until dismissed, Esc dismisses it, and Mod+Z still works after", async () => {
+  it("Esc dismisses the Undo message, and Mod+Z still works after it has gone", async () => {
     const fake = await mount();
     del();
     await screen.findByText("Deleted 'Third'.");
@@ -491,7 +491,7 @@ describe("discoverable delete affordances (Tier 1)", () => {
       );
     });
 
-    // Delete soft-deletes the right-clicked note with sticky Undo toast.
+    // Delete soft-deletes the right-clicked note with an Undo toast.
     fireEvent.contextMenu(secondRow, { clientX: 100, clientY: 120 });
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     await screen.findByText("Deleted 'Second'.");

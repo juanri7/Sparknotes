@@ -7,11 +7,14 @@
 pub mod actions;
 pub mod attachments;
 pub mod bench;
+pub mod body_lines;
 // Generated: each response enum carries its whole value inline (Settings
 // outgrew its error arm when it gained the color names), and that shape is
 // typify's, not ours to box.
 #[allow(clippy::large_enum_variant)]
 pub mod contracts_gen;
+pub mod dates;
+pub mod detect;
 pub mod dispatcher;
 pub mod export;
 pub mod fakes;

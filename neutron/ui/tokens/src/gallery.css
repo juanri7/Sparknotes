@@ -55,6 +55,7 @@
   --accent-ink: #ffffff;
   --accent-edge: #0a0a0a;
   --accent-core: #ffd3cb;
+  --flash: #ffe066;
 
   /* Status: Gallery carries no status colour; the diff is typographic */
   --ok: #0a0a0a;
@@ -369,6 +370,7 @@
   --ink-reading: #ededed;
   --ink-struck: #8c8c8c;
   --accent-edge: #ffffff;
+  --flash: #5c4a00;
   --ok: #ededed;
   --ok-ink: #ededed;
   --danger: #ededed;
@@ -401,6 +403,7 @@
     --ink-reading: #ededed;
     --ink-struck: #8c8c8c;
     --accent-edge: #ffffff;
+    --flash: #5c4a00;
     --ok: #ededed;
     --ok-ink: #ededed;
     --danger: #ededed;

@@ -11,8 +11,8 @@ import {
 } from "./commands.js";
 
 describe("CommandRegistry", () => {
-  it("registers all 48 commands", () => {
-    expect(COMMAND_NAMES).toHaveLength(48);
+  it("registers all 50 commands", () => {
+    expect(COMMAND_NAMES).toHaveLength(50);
   });
 
   it("actions.create takes a note, a text and an optional date-shaped due", () => {

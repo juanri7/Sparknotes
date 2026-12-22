@@ -30,6 +30,7 @@ import {
 } from "react";
 import type {
   HotkeyBinding,
+  Note,
   NoteColor,
   PlatformInfo,
 } from "@neutron/contracts";
@@ -45,7 +46,7 @@ import {
 import type { HotkeyStatus, ShellHost } from "../host.js";
 import { isTextField } from "../keymap.js";
 import { useNotes } from "../notes.js";
-import { ActionsView } from "../ActionsView.js";
+import { ActionsView, type ActionsViewState } from "../ActionsView.js";
 import { CompanionView, type CompanionTab } from "../CompanionView.js";
 import { EditionDialog } from "../companion/EditionDialog.js";
 import { UnlockCard } from "../companion/UnlockCard.js";
@@ -67,7 +68,6 @@ import {
   SearchField,
   Toast,
   hotkeyLabel,
-  isSticky,
   keyLabel,
   type Dest,
   type Hint,
@@ -87,7 +87,7 @@ import { COLORS, ColorChips, noteColor, type ReaderColor } from "./colors.js";
 import type { RelationTarget } from "../editor/mentions.js";
 import { EmptyState } from "./EmptyState.js";
 import { FirstRun } from "./FirstRun.js";
-import { rowText } from "./format.js";
+import { dayOf, rowText } from "./format.js";
 import { InboxList, ListSkeleton } from "./InboxList.js";
 import { regionOf, resolveShellKey, type ShellAction } from "./keys.js";
 import { Palette, type PaletteEntry } from "./Palette.js";
@@ -98,6 +98,7 @@ import {
   SettingsFrame,
   type SettingsPane,
 } from "./SettingsFrame.js";
+import { createActionSounds } from "./sound.js";
 import { useUpdate, type UseUpdate } from "./useUpdate.js";
 
 const TITLES: Record<Dest, string> = {
@@ -110,7 +111,9 @@ const TITLES: Record<Dest, string> = {
 /** What `Mod+Z` can take back, newest last. Typing in the editor ends the chance. */
 type Undo =
   | { kind: "delete"; noteId: string; title: string }
-  | { kind: "done"; noteId: string; actionId: string; text: string };
+  | { kind: "done"; noteId: string; actionId: string; text: string }
+  /** Remove, Clear or Find in the Reader: `run` takes the change back. */
+  | { kind: "actions"; noteId: string; run: () => void };
 
 /** Deletes in a row each stay undoable, up to this many. */
 const UNDO_DEPTH = 20;
@@ -165,6 +168,11 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
   // Wave 2: a color chip filters the loaded notes (paging goes on as the
   // list reaches its end); a color no longer in use stops filtering.
   const [colorFilter, setColorFilter] = useState<NoteColor | null>(null);
+  // Actions' grouping and colour filter, kept for the session.
+  const [actionsView, setActionsView] = useState<ActionsViewState>({
+    groupBy: "due",
+    color: null,
+  });
   const colorsInUse = useMemo(
     () =>
       COLORS.map((c) => c.key).filter((k) =>
@@ -196,6 +204,46 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
   const notesRef = useRef(notes);
   notesRef.current = notes;
 
+  // Day groups the user folded, for the session: `dayOf` keys, as the list
+  // groups them. Search results have no headers, so they ignore the folds.
+  const [folded, setFolded] = useState<ReadonlySet<number>>(() => new Set());
+  const foldedRef = useRef(folded);
+  foldedRef.current = folded;
+  const ranked = notesQuery !== "";
+  /** What the arrows walk: the notes whose day is open. */
+  const visibleNotes = useMemo(
+    () =>
+      ranked || folded.size === 0
+        ? notes
+        : notes.filter((n) => !folded.has(dayOf(n.createdAt))),
+    [notes, folded, ranked],
+  );
+  const visibleNotesRef = useRef(visibleNotes);
+  visibleNotesRef.current = visibleNotes;
+  /** Fold an open day, or open a folded one. A selection inside the day moves out in the same update. */
+  const toggleDay = useCallback((day: number) => {
+    const now = foldedRef.current;
+    const next = new Set(now);
+    if (now.has(day)) {
+      next.delete(day);
+      setFolded(next);
+      return;
+    }
+    next.add(day);
+    setFolded(next);
+    const all = notesRef.current;
+    const at =
+      selectedIdRef.current === null
+        ? -1
+        : (noteIndexByIdRef.current.get(selectedIdRef.current) ?? -1);
+    const sel = all[at];
+    if (!sel || dayOf(sel.createdAt) !== day) return;
+    const open = (n: Note) => !next.has(dayOf(n.createdAt));
+    const after = all.slice(at + 1).find(open);
+    const before = all.slice(0, at).reverse().find(open);
+    setSelectedId(after?.id ?? before?.id ?? null);
+  }, []);
+
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -210,7 +258,7 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
   const showToast = useCallback(
     (
       text: string,
-      extra?: Pick<ToastState, "action" | "sticky">,
+      extra?: Pick<ToastState, "action">,
       deleteNoteId: string | null = null,
     ) => {
       toastId.current += 1;
@@ -316,6 +364,9 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
   )?.keys;
 
   const appearance = useMemo(() => resolveAppearance(settings), [settings]);
+  // Actions' click and chime: one set for the session; it makes no audio
+  // until the first sound. Sounds off passes none.
+  const actionSounds = useMemo(() => createActionSounds(), []);
   const murLook = settings?.murLook;
   const prestige = settings?.prestige ?? 0;
   const lookValue = useMemo(
@@ -390,6 +441,16 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
   // ever lands in `notes`, so `arriving` cannot stay stuck forever.
   useEffect(() => {
     return host.onNoteChanged((p) => {
+      // A capture is made now: it opens Today if the user folded it.
+      if (p.change === "created") {
+        const today = dayOf(new Date().toISOString());
+        setFolded((f) => {
+          if (!f.has(today)) return f;
+          const next = new Set(f);
+          next.delete(today);
+          return next;
+        });
+      }
       if (p.change === "deleted") {
         if (arriving.current === p.noteId) {
           arriving.current = null;
@@ -442,6 +503,10 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
   const flushEditor = useCallback(() => flushRef.current(), []);
   /** The reader publishes "Turn line into action" here; null in Original. */
   const lineActionRef = useRef<(() => void) | null>(null);
+  /** The reader publishes "Remove action" (caret on an action's line) and "Clear actions" (one is open) and "Find actions" (only removed ones are left) here. */
+  const removeActionRef = useRef<(() => void) | null>(null);
+  const clearActionsRef = useRef<(() => void) | null>(null);
+  const findActionsRef = useRef<(() => void) | null>(null);
   const onActionAdded = useCallback(() => {
     showToast("Added to Actions.", {
       action: {
@@ -512,9 +577,14 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
   const [relation, setRelation] = useState<RelationTarget | null>(null);
   const [jump, setJump] = useState<{
     noteId: string;
-    line: number;
     seq: number;
+    line?: number;
+    lines?: readonly string[];
   } | null>(null);
+  const jumpSeq = useRef(0);
+  const onJumped = useCallback((seq: number) => {
+    setJump((j) => (j?.seq === seq ? null : j));
+  }, []);
   const closeRelation = useCallback(() => {
     setRelation(null);
     focusOn("list");
@@ -523,9 +593,17 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
     (noteId: string, line: number | null) => {
       navigateToNote(noteId);
       if (line === null) focusOn("editor");
-      else setJump((j) => ({ noteId, line, seq: (j?.seq ?? 0) + 1 }));
+      else setJump({ noteId, line, seq: ++jumpSeq.current });
     },
     [navigateToNote, focusOn],
+  );
+  // The Actions page opens an action's note on its lines.
+  const openAction = useCallback(
+    (noteId: string, lines?: readonly string[]) => {
+      navigateToNote(noteId);
+      if (lines) setJump({ noteId, lines, seq: ++jumpSeq.current });
+    },
+    [navigateToNote],
   );
   useEffect(() => {
     if (!focusReq) return;
@@ -569,16 +647,36 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
   }, [notesLoading, focusOn]);
 
   // Selection follows the list: default to the newest note, and move on when
-  // the selected note disappears (deleted elsewhere, filtered out).
+  // the selected note disappears (deleted elsewhere, filtered out). A folded
+  // day's notes are not in the walk.
   useEffect(() => {
     if (selectedId && noteIndexById.has(selectedId)) {
       if (arriving.current === selectedId) arriving.current = null;
     } else if (selectedId && arriving.current === selectedId) {
       // On its way into the list.
-    } else if (selectedId || notes.length > 0) {
-      setSelectedId(notes[0]?.id ?? null);
+    } else if (selectedId || visibleNotes.length > 0) {
+      setSelectedId(visibleNotes[0]?.id ?? null);
     }
-  }, [notes, noteIndexById, selectedId]);
+  }, [visibleNotes, noteIndexById, selectedId]);
+
+  // A selected note is never hidden: a capture landing or a jump from Actions
+  // or Chat into a folded day opens that day. A search doesn't (its results
+  // ignore folds); the note you leave it on opens its day once it ends.
+  useEffect(() => {
+    if (ranked) return;
+    const sel =
+      selectedId === null
+        ? undefined
+        : notes[noteIndexById.get(selectedId) ?? -1];
+    const day = sel && dayOf(sel.createdAt);
+    if (day !== undefined && folded.has(day)) {
+      setFolded((f) => {
+        const next = new Set(f);
+        next.delete(day);
+        return next;
+      });
+    }
+  }, [selectedId, notes, noteIndexById, folded, ranked]);
 
   /** Mur reacts to what the user did: a transient state, then back to idle. */
   const [flash, setFlash] = useState<MurState | null>(null);
@@ -667,6 +765,26 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
   const dropUndo = useCallback((u: Undo) => {
     setUndos((s) => s.filter((x) => x !== u));
   }, []);
+  // The Reader's Removed / Actions cleared / Actions found: the message's Undo
+  // and Ctrl+Z take the same entry, so one change is taken back once, and
+  // Ctrl+Z still works after the message has left.
+  const onReaderToast = useCallback(
+    (text: string, run: () => void) => {
+      const noteId = selectedIdRef.current;
+      const u: Undo | null = noteId ? { kind: "actions", noteId, run } : null;
+      if (u) pushUndo(u);
+      showToast(text, {
+        action: {
+          label: "Undo",
+          run: () => {
+            if (u) dropUndo(u);
+            run();
+          },
+        },
+      });
+    },
+    [showToast, pushUndo, dropUndo],
+  );
   const mur: MurState = flash ?? "idle";
 
   // Delete (H17): the note is only marked, and comes back with Undo. No
@@ -699,8 +817,8 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
         // The draft saves first, so the name below is the one the note has now.
         await flushRef.current();
         title = noteName(id);
-        const list = notesRef.current;
-        const at = noteIndexByIdRef.current.get(id) ?? -1;
+        const list = visibleNotesRef.current;
+        const at = list.findIndex((n) => n.id === id);
         const next = at >= 0 ? (list[at + 1] ?? list[at - 1]) : undefined;
         selectNote(next?.id ?? null);
       }
@@ -716,7 +834,6 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
               void restore(u);
             },
           },
-          sticky: true,
         },
         id,
       );
@@ -779,7 +896,6 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
             void reopenAction(u);
           },
         },
-        sticky: true,
       });
     },
     [pushUndo, murFlash, showToast, platform, reopenAction],
@@ -940,6 +1056,20 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
         open();
         return true;
       }
+      case "line.remove_action":
+      case "note.clear_actions":
+      case "note.find_actions": {
+        const run = (
+          id === "line.remove_action"
+            ? removeActionRef
+            : id === "note.clear_actions"
+              ? clearActionsRef
+              : findActionsRef
+        ).current;
+        if (!noteOpen || !run) return false;
+        run();
+        return true;
+      }
       case "go.actions":
         go("actions");
         return true;
@@ -967,8 +1097,14 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
           void restore(u);
           return true;
         }
-        if (isTextField(target)) return false;
-        void reopenAction(u);
+        if (u.kind === "done") {
+          if (isTextField(target)) return false;
+          void reopenAction(u);
+          return true;
+        }
+        if (isTextField(target) || u.noteId !== selectedId) return false;
+        dropUndo(u);
+        u.run();
         return true;
       }
       case "text.reset":
@@ -999,22 +1135,39 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
         focusOn("editor");
         return true;
       case "move": {
-        if (notes.length === 0) return true;
-        const i =
-          selectedId !== null ? (noteIndexById.get(selectedId) ?? -1) : -1;
+        if (visibleNotes.length === 0) return true;
+        const i = visibleNotes.findIndex((n) => n.id === selectedId);
         const to =
           a.to === "down"
-            ? Math.min(notes.length - 1, i + 1)
+            ? Math.min(visibleNotes.length - 1, i + 1)
             : a.to === "up"
               ? Math.max(0, i < 0 ? 0 : i - 1)
               : a.to === "first"
                 ? 0
-                : notes.length - 1;
-        selectNote(notes[to]?.id ?? null);
+                : visibleNotes.length - 1;
+        selectNote(visibleNotes[to]?.id ?? null);
+        return true;
+      }
+      case "fold": {
+        const at =
+          selectedId === null ? -1 : (noteIndexById.get(selectedId) ?? -1);
+        const sel = notes[at];
+        if (ranked || !sel) return false;
+        toggleDay(dayOf(sel.createdAt));
+        return true;
+      }
+      case "unfold": {
+        // On the first note under a folded day: open that day.
+        const at =
+          selectedId === null ? -1 : (noteIndexById.get(selectedId) ?? -1);
+        const above = ranked || at < 1 ? undefined : notes[at - 1];
+        const day = above && dayOf(above.createdAt);
+        if (day === undefined || !folded.has(day)) return false;
+        toggleDay(day);
         return true;
       }
       case "back": {
-        if (isSticky(toast)) {
+        if (toast?.action !== undefined) {
           setToast(null);
           return true;
         }
@@ -1049,15 +1202,16 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
   const handleKeyDown = (e: KeyboardEvent) => {
     // The palette answers its own keys; nothing behind it hears them.
     if (e.defaultPrevented || e.isComposing || firstRun || palette) return;
-    // Bare `/` on Actions belongs to ActionsView's own window listener when its
-    // filter input is mounted (our stable listener attaches before child views).
+    // Bare `/` on Actions belongs to ActionsView's own window listener, which
+    // brings out its filter, whenever it has actions to filter (its tabs are
+    // up). Our stable listener attaches before child views.
     if (
       nav.dest === "actions" &&
       e.key === "/" &&
       !e.ctrlKey &&
       !e.metaKey &&
       !e.altKey &&
-      document.querySelector('[aria-label="Filter action items"]') !== null
+      document.querySelector('[role="tablist"][aria-label="Actions"]') !== null
     ) {
       return;
     }
@@ -1149,7 +1303,13 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
         c.palette !== undefined &&
         (c.palette === true || noteOpen) &&
         (c.id !== "window.close" || hasCloseWindow) &&
-        (c.id !== "line.action" || lineActionRef.current !== null),
+        // On an action's line the palette offers Remove action instead.
+        (c.id !== "line.action" ||
+          (lineActionRef.current !== null &&
+            removeActionRef.current === null)) &&
+        (c.id !== "line.remove_action" || removeActionRef.current !== null) &&
+        (c.id !== "note.clear_actions" || clearActionsRef.current !== null) &&
+        (c.id !== "note.find_actions" || findActionsRef.current !== null),
     );
     return [
       ...applicable.filter((c) => c.palette === "note"),
@@ -1313,8 +1473,10 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
                   step={appearance.textStep.step}
                   hasMore={hasMore}
                   loadingMore={loadingMore}
-                  ranked={notesQuery !== ""}
+                  ranked={ranked}
                   visible={nav.dest === "inbox"}
+                  folded={folded}
+                  onFold={toggleDay}
                   onSelect={selectNote}
                   onOpen={onOpenRow}
                   onDelete={onDeleteNote}
@@ -1337,10 +1499,15 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
           platformOs={platform.os}
           flushRef={flushRef}
           lineActionRef={lineActionRef}
+          removeActionRef={removeActionRef}
+          clearActionsRef={clearActionsRef}
+          findActionsRef={findActionsRef}
+          onToast={onReaderToast}
           onActionAdded={onActionAdded}
           onDelete={onDeleteNote}
           onOpenRelation={setRelation}
           jumpTo={jump}
+          onJumped={onJumped}
           {...(readerColor && { color: readerColor })}
         />
       </div>
@@ -1373,8 +1540,13 @@ export function MainRootV2({ host }: Props): React.JSX.Element {
       <div className="shell-view">
         <ActionsView
           host={host}
-          onJumpToNote={navigateToNote}
+          onJumpToNote={openAction}
+          onToast={onReaderToast}
           onToggled={onActionToggled}
+          colorNames={colorNames}
+          view={actionsView}
+          onView={setActionsView}
+          sounds={settings?.sounds === false ? null : actionSounds}
         />
       </div>
     );
@@ -1569,7 +1741,7 @@ function footerFor({
       hints: [
         { keys: ["↑↓"], label: "Move" },
         { keys: ["Space"], label: "Done" },
-        { keys: ["D"], label: "Due date" },
+        { keys: ["D"], label: "Snooze" },
         { keys: [k("Alt+↑↓")], label: "Reorder" },
         { keys: ["↵"], label: "Open note" },
         { keys: ["/"], label: "Filter" },

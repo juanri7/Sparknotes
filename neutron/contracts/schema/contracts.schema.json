@@ -383,6 +383,9 @@
         },
         "murLook": {
           "$ref": "#/definitions/MurLook"
+        },
+        "sounds": {
+          "type": "boolean"
         }
       },
       "required": ["version", "rev", "hotkeys", "providers"],
@@ -430,6 +433,9 @@
         },
         "murLook": {
           "$ref": "#/definitions/MurLook"
+        },
+        "sounds": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -3440,6 +3446,14 @@
           "type": "string",
           "minLength": 1
         },
+        "lines": {
+          "minItems": 2,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
         "due": {
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
@@ -3483,6 +3497,119 @@
         }
       ],
       "title": "ActionsCreateResponse"
+    },
+    "ActionsRemoveRequest": {
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "$ref": "#/definitions/Ulid"
+        },
+        "actionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "removed": {
+          "type": "boolean"
+        }
+      },
+      "required": ["noteId", "actionId", "removed"],
+      "additionalProperties": false,
+      "title": "ActionsRemoveRequest"
+    },
+    "ActionsRemoveResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "$ref": "#/definitions/ActionItem"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "ActionsRemoveResponse"
+    },
+    "ActionsResetRequest": {
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "$ref": "#/definitions/Ulid"
+        },
+        "restore": {
+          "type": "string"
+        },
+        "clear": {
+          "type": "boolean"
+        }
+      },
+      "required": ["noteId"],
+      "additionalProperties": false,
+      "title": "ActionsResetRequest"
+    },
+    "ActionsResetResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": true
+            },
+            "value": {
+              "type": "object",
+              "properties": {
+                "snapshot": {
+                  "type": "string"
+                }
+              },
+              "required": ["snapshot"],
+              "additionalProperties": false,
+              "title": "ActionsResetValue"
+            }
+          },
+          "required": ["ok", "value"],
+          "additionalProperties": false,
+          "title": "OkResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean",
+              "const": false
+            },
+            "error": {
+              "$ref": "#/definitions/NeutronError"
+            }
+          },
+          "required": ["ok", "error"],
+          "additionalProperties": false,
+          "title": "ErrResult"
+        }
+      ],
+      "title": "ActionsResetResponse"
     },
     "ExportRunRequest": {
       "type": "object",
@@ -3862,6 +3989,14 @@
           "type": "string",
           "minLength": 1
         },
+        "lines": {
+          "minItems": 2,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
         "due": {
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
@@ -3883,6 +4018,9 @@
         "createdAt": {
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "color": {
+          "$ref": "#/definitions/NoteColor"
         }
       },
       "required": [
@@ -4273,6 +4411,22 @@
       },
       "response": {
         "$ref": "#/definitions/ActionsCreateResponse"
+      }
+    },
+    "actions.remove": {
+      "request": {
+        "$ref": "#/definitions/ActionsRemoveRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/ActionsRemoveResponse"
+      }
+    },
+    "actions.reset": {
+      "request": {
+        "$ref": "#/definitions/ActionsResetRequest"
+      },
+      "response": {
+        "$ref": "#/definitions/ActionsResetResponse"
       }
     },
     "export.run": {

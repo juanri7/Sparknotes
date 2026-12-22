@@ -70,6 +70,8 @@ pub struct ActionGroup {
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct ActionItem {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub color: ::std::option::Option<NoteColor>,
     #[serde(rename = "createdAt")]
     pub created_at: ActionItemCreatedAt,
     pub done: bool,
@@ -81,6 +83,8 @@ pub struct ActionItem {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub due: ::std::option::Option<ActionItemDue>,
     pub id: ActionItemId,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub lines: ::std::vec::Vec<ActionItemLinesItem>,
     #[serde(rename = "noteId")]
     pub note_id: Ulid,
     #[serde(rename = "noteTitle")]
@@ -242,6 +246,56 @@ impl<'de> ::serde::Deserialize<'de> for ActionItemId {
             })
     }
 }
+#[doc = "`ActionItemLinesItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ActionItemLinesItem(::std::string::String);
+impl ::std::ops::Deref for ActionItemLinesItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ActionItemLinesItem> for ::std::string::String {
+    fn from(value: ActionItemLinesItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ActionItemLinesItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ActionItemLinesItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ActionItemLinesItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ActionItemLinesItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
 #[doc = "`ActionItemText`"]
 #[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[serde(transparent)]
@@ -298,6 +352,8 @@ impl<'de> ::serde::Deserialize<'de> for ActionItemText {
 pub struct ActionsCreateRequest {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub due: ::std::option::Option<ActionsCreateRequestDue>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub lines: ::std::vec::Vec<ActionsCreateRequestLinesItem>,
     #[serde(rename = "noteId")]
     pub note_id: Ulid,
     pub text: ActionsCreateRequestText,
@@ -343,6 +399,56 @@ impl ::std::convert::TryFrom<::std::string::String> for ActionsCreateRequestDue 
     }
 }
 impl<'de> ::serde::Deserialize<'de> for ActionsCreateRequestDue {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ActionsCreateRequestLinesItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ActionsCreateRequestLinesItem(::std::string::String);
+impl ::std::ops::Deref for ActionsCreateRequestLinesItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ActionsCreateRequestLinesItem> for ::std::string::String {
+    fn from(value: ActionsCreateRequestLinesItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ActionsCreateRequestLinesItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ActionsCreateRequestLinesItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ActionsCreateRequestLinesItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ActionsCreateRequestLinesItem {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -424,6 +530,73 @@ pub enum ActionsListResponse {
 pub struct ActionsListValue {
     pub done: ::std::vec::Vec<ActionItem>,
     pub groups: ActionGroup,
+}
+#[doc = "`ActionsRemoveRequest`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ActionsRemoveRequest {
+    #[serde(rename = "actionId")]
+    pub action_id: ActionsRemoveRequestActionId,
+    #[serde(rename = "noteId")]
+    pub note_id: Ulid,
+    pub removed: bool,
+}
+#[doc = "`ActionsRemoveRequestActionId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ActionsRemoveRequestActionId(::std::string::String);
+impl ::std::ops::Deref for ActionsRemoveRequestActionId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ActionsRemoveRequestActionId> for ::std::string::String {
+    fn from(value: ActionsRemoveRequestActionId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ActionsRemoveRequestActionId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ActionsRemoveRequestActionId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ActionsRemoveRequestActionId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ActionsRemoveRequestActionId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ActionsRemoveResponse`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum ActionsRemoveResponse {
+    OkResult { ok: bool, value: ActionItem },
+    ErrResult { error: NeutronError, ok: bool },
 }
 #[doc = "`ActionsReorderRequest`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
@@ -542,6 +715,30 @@ impl ::std::convert::TryFrom<::std::string::String> for ActionsReorderRequestDir
 pub enum ActionsReorderResponse {
     OkResult { ok: bool, value: ActionItem },
     ErrResult { error: NeutronError, ok: bool },
+}
+#[doc = "`ActionsResetRequest`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ActionsResetRequest {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub clear: ::std::option::Option<bool>,
+    #[serde(rename = "noteId")]
+    pub note_id: Ulid,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub restore: ::std::option::Option<::std::string::String>,
+}
+#[doc = "`ActionsResetResponse`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum ActionsResetResponse {
+    OkResult { ok: bool, value: ActionsResetValue },
+    ErrResult { error: NeutronError, ok: bool },
+}
+#[doc = "`ActionsResetValue`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ActionsResetValue {
+    pub snapshot: ::std::string::String,
 }
 #[doc = "`ActionsSetDueRequest`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
@@ -4685,6 +4882,8 @@ pub struct Settings {
     pub providers: ::std::vec::Vec<ProviderInfo>,
     pub rev: i64,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sounds: ::std::option::Option<bool>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub timezone: ::std::option::Option<::std::string::String>,
     pub version: f64,
 }
@@ -4790,6 +4989,8 @@ pub struct SettingsPatch {
     pub onboarding_completed_at: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub prestige: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sounds: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub timezone: ::std::option::Option<::std::string::String>,
 }

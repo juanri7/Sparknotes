@@ -663,6 +663,8 @@ fn main() {
             dispatcher::actions_reorder,
             dispatcher::actions_set_due,
             dispatcher::actions_create,
+            dispatcher::actions_remove,
+            dispatcher::actions_reset,
             dispatcher::export_run,
             capture_summon,
             capture_tuck,

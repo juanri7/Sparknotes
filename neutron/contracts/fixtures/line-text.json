@@ -1,0 +1,73 @@
+[
+  { "md": "Plain line", "kind": "paragraph", "text": "Plain line" },
+  {
+    "md": "  Indented paragraph",
+    "kind": "paragraph",
+    "text": "Indented paragraph"
+  },
+  { "md": "- Bullet line", "kind": "bullet", "text": "Bullet line" },
+  { "md": "  * Nested bullet", "kind": "bullet", "text": "Nested bullet" },
+  { "md": "3. Numbered item", "kind": "ordered", "text": "Numbered item" },
+  {
+    "md": "- [ ] Open box",
+    "kind": "task",
+    "checked": false,
+    "text": "Open box"
+  },
+  {
+    "md": "- [x] Done box",
+    "kind": "task",
+    "checked": true,
+    "text": "Done box"
+  },
+  {
+    "md": "**Finish** the deck",
+    "kind": "paragraph",
+    "text": "Finish the deck"
+  },
+  {
+    "md": "Send *the* _final_ ~~draft~~ notes",
+    "kind": "paragraph",
+    "text": "Send the final draft notes"
+  },
+  { "md": "snake_case stays", "kind": "paragraph", "text": "snake_case stays" },
+  { "md": "2 * 3 is six", "kind": "paragraph", "text": "2 * 3 is six" },
+  {
+    "md": "Read [the brief](https://example.com/a) today",
+    "kind": "paragraph",
+    "text": "Read the brief today"
+  },
+  {
+    "md": "Ping @yash about #launch",
+    "kind": "paragraph",
+    "text": "Ping @yash about #launch"
+  },
+  {
+    "md": "Fix \\*args handling",
+    "kind": "paragraph",
+    "text": "Fix *args handling"
+  },
+  {
+    "md": "Run `npm test` again",
+    "kind": "paragraph",
+    "text": "Run npm test again"
+  },
+  { "md": "- **Create deck:**", "kind": "bullet", "text": "Create deck:" },
+  {
+    "md": "Café ☕ **naïve** 日本語 _x_",
+    "kind": "paragraph",
+    "text": "Café ☕ naïve 日本語 x"
+  },
+  { "md": "﻿Send invoice　", "kind": "paragraph", "text": "Send invoice" },
+  {
+    "md": "Send invoice\u0085",
+    "kind": "paragraph",
+    "text": "Send invoice\u0085"
+  },
+  { "md": "# Plan the offsite", "kind": "heading", "text": null },
+  {
+    "md": "![image](neutron-asset://01HZX3K4M5N6P7Q8R9S0T1V2W3)",
+    "kind": "paragraph",
+    "text": null
+  }
+]

@@ -193,8 +193,15 @@ type Item =
     }
   | { kind: "note"; note: Note };
 
-/** A header before each run of notes created on one local day, counting the run. */
-function withDays(notes: readonly Note[], now: number): Item[] {
+/**
+ * A header before each run of notes created on one local day, counting the run.
+ * A folded day keeps its header and its count but drops its rows.
+ */
+function withDays(
+  notes: readonly Note[],
+  now: number,
+  folded: ReadonlySet<number>,
+): Item[] {
   const items: Item[] = [];
   let head: (Item & { kind: "day" }) | undefined;
   for (const note of notes) {
@@ -210,7 +217,7 @@ function withDays(notes: readonly Note[], now: number): Item[] {
       items.push(head);
     }
     head.count += 1;
-    items.push({ kind: "note", note });
+    if (!folded.has(day)) items.push({ kind: "note", note });
   }
   return items;
 }
@@ -241,6 +248,10 @@ interface Props {
   ranked?: boolean;
   /** Whether the inbox list is currently visible (not hidden behind another destination). */
   visible?: boolean;
+  /** Days (`dayOf` keys) whose rows are hidden under their header; search results ignore them. */
+  folded: ReadonlySet<number>;
+  /** A header was clicked: fold or unfold its day. */
+  onFold: (day: number) => void;
   onSelect: (id: string) => void;
   onOpen: (id: string) => void;
   onDelete?: (id: string) => void;
@@ -264,6 +275,8 @@ export const InboxList = memo(function InboxList({
   loadingMore,
   ranked = false,
   visible = true,
+  folded,
+  onFold,
   onSelect,
   onOpen,
   onDelete,
@@ -288,8 +301,8 @@ export const InboxList = memo(function InboxList({
     () =>
       ranked
         ? notes.map((note): Item => ({ kind: "note", note }))
-        : withDays(notes, today),
-    [notes, today, ranked],
+        : withDays(notes, today, folded),
+    [notes, today, ranked, folded],
   );
   const selectedIndex = useMemo(
     () =>
@@ -573,8 +586,15 @@ export const InboxList = memo(function InboxList({
                 key={v.key}
                 ref={measureRow}
                 data-index={v.index}
-                className="shell-day"
+                className={`shell-day${folded.has(it.day) ? " shell-day-folded" : ""}`}
                 aria-hidden="true"
+                // The arrows fold from the keyboard; a click must not pull focus off the list.
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                }}
+                onClick={() => {
+                  onFold(it.day);
+                }}
                 style={
                   sticks
                     ? { position: "sticky", top: 0 }
@@ -587,7 +607,10 @@ export const InboxList = memo(function InboxList({
                       }
                 }
               >
-                <span className="shell-day-label">{it.label}</span>
+                <span className="shell-day-label">
+                  <span className="shell-day-chevron" />
+                  {it.label}
+                </span>
                 <span className="shell-day-count">{it.count}</span>
               </div>
             );

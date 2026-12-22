@@ -150,6 +150,31 @@ function MotionSection({
   );
 }
 
+/** Actions' click and chime. On unless it has been turned off. */
+function SoundsSection({
+  settings,
+  update,
+}: {
+  settings: Settings | null;
+  update: (patch: SettingsPatch) => void;
+}): React.JSX.Element {
+  return (
+    <Section
+      id="general-sounds"
+      title="Sounds"
+      help="A click and a chime when you check off an action."
+    >
+      <Switch
+        label="Sounds"
+        checked={settings?.sounds !== false}
+        onChange={(sounds) => {
+          update({ sounds });
+        }}
+      />
+    </Section>
+  );
+}
+
 /** What the updater is doing, in the words of EXPERIENCE.md State Patterns. */
 function updateLine(u: UseUpdate): { line: string; detail?: string } {
   const s = u.status;
@@ -340,6 +365,7 @@ export function GeneralPane({
     <div className="pane">
       <LaunchAtLogin host={host} settings={settings} />
       <MotionSection appearance={appearance} update={update} />
+      <SoundsSection settings={settings} update={update} />
       <UpdatesSection
         host={host}
         flushEditor={flushEditor}

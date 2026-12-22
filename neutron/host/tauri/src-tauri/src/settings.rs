@@ -144,6 +144,8 @@ pub fn default_settings() -> Settings {
         // Companion progression: no prestige yet, Mur's default look.
         prestige: None,
         mur_look: None,
+        // Actions' click and chime: absent means on.
+        sounds: None,
     }
 }
 

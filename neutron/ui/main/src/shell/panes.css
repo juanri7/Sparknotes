@@ -392,10 +392,11 @@
   letter-spacing: var(--tracking-status-label);
   text-transform: uppercase;
 }
-.pane-group-count {
-  font: var(--type-label-mono);
+/* A colour section's heading leads with its dot. */
+.pane-group .shell-swatch {
+  margin-right: var(--space-2);
 }
-/* Overdue is the only group with a cadmium rule; the words stay ink. */
+/* Focus is the only group with a cadmium rule; the words stay ink. */
 .pane-group.is-overdue {
   border-bottom-color: var(--accent);
   color: var(--ink);
@@ -406,17 +407,16 @@
   list-style: none;
 }
 
-/* A row hugs its content like an inbox row: two lines (the action, then the note
-   it came from) at comfortable, one line at compact. The cursor is inverted; the
+/* One line per action: the box, the note's colour, the words; then Snooze (on
+   hover or the cursor row) and the due label. The cursor is inverted; the
    cadmium bar shows while the list has the keyboard. */
 .pane-action {
   --pane-bg: var(--surface-1);
   position: relative;
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
+  grid-template-columns: 20px 8px minmax(0, 1fr) auto auto auto;
   column-gap: var(--space-3);
-  row-gap: 2px;
-  align-items: baseline;
+  align-items: center;
   padding: var(--layout-row-pad-y) var(--layout-row-pad-right)
     var(--layout-row-pad-y)
     calc(var(--layout-row-marker) + var(--layout-row-pad-left));
@@ -436,8 +436,16 @@
   width: var(--layout-row-marker);
   background: var(--accent);
 }
-.pane-action-text {
+.pane-action > .shell-swatch {
   grid-column: 2;
+  grid-row: 1;
+  width: 8px;
+  height: 8px;
+  margin-right: -4px;
+}
+.pane-action-text {
+  grid-column: 3;
+  grid-row: 1;
   min-width: 0;
   overflow-wrap: anywhere;
   font: var(--type-row-title);
@@ -455,83 +463,83 @@
 .pane-action.is-ticked .pane-action-text {
   color: var(--ink-muted);
   font-weight: 400;
+  transition: color 200ms ease-out 180ms;
 }
 .pane-action.is-ticked.is-cursor .pane-action-text {
   color: var(--ink-select-muted);
 }
 
-/* The due chip: overdue is the only cadmium, due soon is outlined, later is a
-   muted date, and "+ Date" is underlined. On Completed it is the done day. */
+/* The due date is a label, not a button: Snooze is the one way to move it.
+   Late is the only cadmium; due soon is ink, later is muted. */
 .pane-due {
-  grid-column: 3;
+  grid-column: 5;
   grid-row: 1;
-  padding: 2px 7px;
-  background: none;
-  border: var(--rule-field-w) solid transparent;
   color: var(--ink-muted);
   font: var(--type-label-mono);
   white-space: nowrap;
 }
-button.pane-due {
-  cursor: pointer;
-}
-button.pane-due:hover {
-  border-color: currentColor;
-}
 .pane-due.is-late {
-  background: var(--accent);
-  color: var(--accent-ink);
+  color: var(--accent);
+}
+.pane-action.is-cursor .pane-due.is-late {
+  color: var(--accent-core);
 }
 .pane-due.is-soon {
-  border-color: currentColor;
   color: var(--ink);
-}
-.pane-due.is-none {
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 .pane-action.is-cursor .pane-due:not(.is-late) {
   color: var(--ink-on-dark);
 }
-
-/* Under the action: the note it came from (a click opens it) · Created …. */
-.pane-action-meta {
-  grid-column: 2 / 4;
-  grid-row: 2;
-  display: flex;
-  gap: var(--space-2);
-  min-width: 0;
-  color: var(--ink-muted);
-  font: var(--type-row-preview);
-}
-.pane-action-meta > span {
-  flex: none;
-}
-.pane-action-note {
-  min-width: 0;
-  padding: 0;
-  overflow: hidden;
+.pane-snooze {
+  grid-column: 4;
+  grid-row: 1;
+  visibility: hidden;
+  padding: 2px 7px;
   background: none;
-  border: 0;
+  border: var(--rule-field-w) solid currentColor;
   color: inherit;
-  font: inherit;
-  text-align: left;
-  text-overflow: ellipsis;
+  font: var(--type-label-mono);
   white-space: nowrap;
+  cursor: pointer;
 }
-.pane-action-note:hover {
-  text-decoration: underline;
+.pane-action:hover .pane-snooze,
+.pane-action.is-cursor .pane-snooze,
+.pane-snooze[aria-expanded="true"] {
+  visibility: visible;
 }
-.pane-action.is-cursor .pane-action-meta {
-  color: var(--ink-select-muted);
+.pane-action.is-ticked .pane-snooze {
+  visibility: hidden;
+}
+/* The "⋯" menu: same look as Snooze, after the due date. */
+.pane-more {
+  grid-column: 6;
+  grid-row: 1;
+  visibility: hidden;
+  padding: 2px 7px;
+  background: none;
+  border: var(--rule-field-w) solid currentColor;
+  color: inherit;
+  font: var(--type-label-mono);
+  line-height: 1;
+  cursor: pointer;
+}
+.pane-action:hover .pane-more,
+.pane-action.is-cursor .pane-more,
+.pane-more[aria-expanded="true"] {
+  visibility: visible;
+}
+.pane-action.is-ticked .pane-more {
+  visibility: hidden;
+}
+.pane-row-menu {
+  min-width: 0;
 }
 
 /* The checkbox is a flat square: an ink border; done fills it with ink and the
    tick draws in the row's colour. */
 .pane-check {
   position: relative;
-  grid-row: 1 / span 2;
-  align-self: center;
+  grid-row: 1;
   width: 18px;
   height: 18px;
   padding: 0;
@@ -540,6 +548,59 @@ button.pane-due:hover {
   border-radius: 0;
   color: inherit;
   cursor: pointer;
+  transition: transform 90ms ease-out;
+}
+/* Done: the box gives under the press and pops as it fills. */
+.pane-check:active {
+  transform: scale(0.84);
+}
+.pane-action.is-ticked .pane-check {
+  animation: pane-pop 340ms ease-out;
+}
+@keyframes pane-pop {
+  0% {
+    transform: scale(0.84);
+  }
+  45% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+/* The companion's wave crosses the row from the box: its vivid, light and
+   pale, set on the list from the companion's sweep. */
+.pane-wave {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.pane-wave::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 42%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--wave-vivid) 35%, transparent) 30%,
+    var(--wave-vivid) 66%,
+    var(--wave-light) 85%,
+    var(--wave-pale) 95%,
+    transparent
+  );
+  transform: translateX(-70%);
+  animation: pane-wave 640ms cubic-bezier(0.3, 0.7, 0.25, 1) 60ms both;
+}
+@keyframes pane-wave {
+  75% {
+    opacity: 1;
+  }
+  to {
+    transform: translateX(245%);
+    opacity: 0;
+  }
 }
 .pane-check[aria-checked="true"] {
   background: currentColor;
@@ -598,64 +659,44 @@ button.pane-due:hover {
   }
 }
 
-/* Open | Completed, each with its count; the count bumps as an item lands. */
+/* One row, no counts: Open | Completed on the left; on the right the filter
+   (only after / or while it holds text), the colour chips and Due date |
+   Color. Both switches are the segmented control at chip height. */
 .pane-actions-top {
   flex-wrap: wrap;
   justify-content: space-between;
+  gap: var(--space-4);
 }
-.pane-tabs {
+.pane-actions-tools {
   display: flex;
-  gap: var(--space-6);
-}
-.pane-tab {
-  position: relative;
-  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
-  padding: 10px 0 9px;
-  background: none;
+  justify-content: flex-end;
+  gap: var(--space-4);
+}
+.pane-actions-top .shell-chips {
+  padding: 0;
   border: 0;
-  color: var(--ink-muted);
-  font: var(--type-row-title);
+}
+.pane-actions-top .shell-segment {
+  height: 26px;
+  align-items: center;
+  font: 600 var(--text-hint) / 1 var(--font-ui);
   cursor: pointer;
 }
-.pane-tab[aria-selected="true"] {
-  color: var(--ink);
-}
-.pane-tab[aria-selected="true"]::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: 4px;
-  background: var(--ink);
+.pane-actions-top .shell-segment[aria-selected="true"] {
+  background: var(--surface-select);
+  color: var(--ink-on-dark);
 }
 .pane-tab:focus-visible {
   outline: var(--rule-field-w) solid var(--accent);
   outline-offset: 2px;
 }
-.pane-tab-count {
-  padding: 1px 6px;
-  border: 1.5px solid currentColor;
-  font: var(--type-label-mono);
-}
-.pane-tab[aria-selected="true"] .pane-tab-count {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--surface-1);
-}
-.pane-tab-count.is-bump {
-  animation: pane-bump var(--motion-spring-travel);
-}
-@keyframes pane-bump {
-  40% {
-    transform: scale(1.35);
-  }
-}
 .pane-filter {
-  flex: 0 1 280px;
+  flex: 0 1 220px;
 }
 
-/* The due date popover: flat, ruled, under the chip. */
+/* Snooze until: flat, ruled, under the row's right end. */
 .pane-due-pop {
   position: absolute;
   top: calc(100% - var(--space-2));
@@ -696,42 +737,46 @@ button.pane-due:hover {
   margin: 0 var(--space-4);
 }
 
-/* Reduced motion: the item just moves; no tick draw, sparks, fold or bump. */
+/* Reduced motion: the item just moves; no press, pop, tick draw, sparks, wave
+   or fold. */
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion="full"]) .pane-action.is-ticked .pane-tick {
+  :root:not([data-motion="full"]) .pane-action.is-ticked .pane-tick,
+  :root:not([data-motion="full"]) .pane-action.is-ticked .pane-action-text,
+  :root:not([data-motion="full"]) .pane-check {
     transition: none;
   }
+  :root:not([data-motion="full"]) .pane-check:active {
+    transform: none;
+  }
   :root:not([data-motion="full"]) .pane-spark,
-  :root:not([data-motion="full"]) .pane-action.is-folding,
-  :root:not([data-motion="full"]) .pane-tab-count.is-bump {
+  :root:not([data-motion="full"]) .pane-action.is-ticked .pane-check,
+  :root:not([data-motion="full"]) .pane-action.is-folding {
     animation: none;
   }
+  :root:not([data-motion="full"]) .pane-wave {
+    display: none;
+  }
 }
-:root[data-motion="reduced"] .pane-action.is-ticked .pane-tick {
+:root[data-motion="reduced"] .pane-action.is-ticked .pane-tick,
+:root[data-motion="reduced"] .pane-action.is-ticked .pane-action-text,
+:root[data-motion="reduced"] .pane-check {
   transition: none;
 }
+:root[data-motion="reduced"] .pane-check:active {
+  transform: none;
+}
 :root[data-motion="reduced"] .pane-spark,
-:root[data-motion="reduced"] .pane-action.is-folding,
-:root[data-motion="reduced"] .pane-tab-count.is-bump {
+:root[data-motion="reduced"] .pane-action.is-ticked .pane-check,
+:root[data-motion="reduced"] .pane-action.is-folding {
   animation: none;
+}
+:root[data-motion="reduced"] .pane-wave {
+  display: none;
 }
 
 [data-density="compact"] .pane-action {
-  grid-template-columns: 20px minmax(0, 1fr) minmax(0, 260px) 88px;
-  align-items: center;
   padding-top: 8px;
   padding-bottom: 8px;
-}
-[data-density="compact"] .pane-check {
-  grid-row: 1;
-}
-[data-density="compact"] .pane-action-meta {
-  grid-column: 3;
-  grid-row: 1;
-}
-[data-density="compact"] .pane-due {
-  grid-column: 4;
-  justify-self: end;
 }
 
 .pane-desc .shell-keycap + .shell-keycap {
